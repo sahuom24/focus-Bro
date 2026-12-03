@@ -54,7 +54,7 @@ import dev.breakmode.session.BreakNotifier
 import dev.breakmode.session.Interruptions
 import dev.breakmode.ui.theme.BreakModeTheme
 
-private const val PRIVACY_POLICY_URL = "https://github.com/sahuom24/focus-Bro/blob/4871245ccb6148846c1a714c80045acc41485932/PRIVACY_POLICY.md"
+private const val PRIVACY_POLICY_URL = "https://sites.google.com/view/focusbro-privacy-policy"
 
 class MainActivity : ComponentActivity() {
 

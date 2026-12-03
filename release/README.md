@@ -1,5 +1,5 @@
-# FocusBro 1.2.0
+# FocusBro 1.2.1
 
-The signed production build is [FocusBro-1.2.0-release.aab](FocusBro-1.2.0-release.aab), version code 8. Use it in Google Play Console. See [submission materials](FocusBro-Play-submission.txt) and [phone screenshots](screenshots).
+The signed production build is [FocusBro-1.2.1-release.aab](FocusBro-1.2.1-release.aab) (version code 9). Use this `.aab` in Google Play Console. See [submission materials](FocusBro-Play-submission.txt), [checksums](SHA256SUMS.txt), and [phone screenshots](screenshots).
 
-The bundle passed bundletool validation and its signing certificate matched the preceding 1.1.2 bundle. The release verification run passed 21 tests and release lint with 15 warnings and zero errors. Device-level enforcement and Play approval require separate verification.
+Release verification on this host passed `compileReleaseKotlin`, `bundleRelease`, `assembleRelease` (local signed APK), `compileDebugUnitTestKotlin`, `keytool` signing verification, and `lintRelease` (15 warnings, 0 errors). Robolectric unit test execution requires an x64 JDK (the Windows ARM64 host only has an `aarch64` JDK). Device-level verification and Play approval require separate verification.

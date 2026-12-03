@@ -2,9 +2,9 @@
 
 **Last Updated:** December 3, 2026  
 **Effective Date:** November 24, 2026  
-**Developer:** Tejashvi Kumawat  
+**Developers:** Tejashvi Kumawat & Om Sahu  
 **App Package:** `com.focusbro.myapp`  
-**Contact:** `imsahuom@gmail.com`
+**Contact (Om Sahu):** `imsahuom@gmail.com`
 
 FocusBro helps you stay focused without tracking you. **The app works 100% offline and collects or transmits zero personal or sensitive user data.**
 
@@ -55,6 +55,6 @@ FocusBro does not collect any personal or sensitive information from anyone, inc
 
 Any updates to this policy will be posted on this page with an updated date.
 
-* **Developer:** Tejashvi Kumawat (FocusBro)
-* **Email:** [imsahuom@gmail.com](mailto:imsahuom@gmail.com)
+* **Developers:** Tejashvi Kumawat & Om Sahu (FocusBro)
+* **Contact Email (Om Sahu):** [imsahuom@gmail.com](mailto:imsahuom@gmail.com)
 * **GitHub:** [https://github.com/sahuom24/focus-Bro](https://github.com/sahuom24/focus-Bro)
