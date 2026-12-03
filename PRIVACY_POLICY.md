@@ -1,77 +1,57 @@
-# Privacy Policy for FocusBro (Break Mode)
+# Privacy Policy for FocusBro
 
-**Last Updated:** November 26, 2026  
+**Last Updated:** December 3, 2026  
 **Effective Date:** November 24, 2026  
+**App Package:** `com.focusbro.myapp`  
+**Contact:** `imsahuom@gmail.com`
 
-FocusBro ("Break Mode", "we", "our", or "the app"), published under package `com.focusbro.myapp`, is committed to protecting your privacy. This Privacy Policy outlines our practices regarding data collection, usage, and device permissions.
-
----
-
-### 1. Summary: 100% Offline & Zero Data Collection
-
-- **No Data Collection:** We do not collect, transmit, store on remote servers, sell, or share any personal information, browsing history, app usage habits, or device identifiers.
-- **No Internet Access:** FocusBro **does not declare or use the `android.permission.INTERNET` permission**. The application is physically incapable of transmitting any data off your device or connecting to external servers.
-- **No Third-Party SDKs or Trackers:** There are no advertising SDKs, analytics libraries (such as Google Analytics or Firebase), crash-reporting services, or third-party trackers integrated into the app.
+FocusBro helps you stay focused without tracking you. **The app works 100% offline and collects zero personal data.**
 
 ---
 
-### 2. Device Permissions and How They Are Used
+## 1. Zero Data Collection (100% Offline)
 
-FocusBro operates strictly locally on your device. To provide core focus, scheduling, and distraction-blocking functionality, the app requests the following Android permissions:
-
-#### A. Accessibility Service (`android.permission.BIND_ACCESSIBILITY_SERVICE`)
-- **Purpose:** FocusBro uses an optional Accessibility Service (`FocusAccessibilityService`) to check the foreground app package and window class (to recognize system security prompts) during an active focus session. When an unselected (distracting) app is opened, FocusBro brings your FocusBro session screen back to the foreground to help you stay on track.
-- **User Control & Non-Interference:** System Settings and package installer/uninstall screens are **never** blocked, and you can grant, decline, or revoke Accessibility access at any time in Android System Settings.
-- **Privacy Assurance:** The Accessibility Service:
-  - **Does NOT** inspect, read, or record screen content, text, passwords, or personal messages (`canRetrieveWindowContent="false"`).
-  - **Does NOT** log or track your keystrokes or inputs.
-  - **Does NOT** collect, store, or share personal or sensitive user data.
-  - **Does NOT** transmit any information over any network (the app has zero `INTERNET` permission).
-
-#### B. Notification Management (`android.permission.ACCESS_NOTIFICATION_POLICY` & `android.permission.POST_NOTIFICATIONS`)
-- **Post Notifications:** Used to display ongoing break countdowns and completion notifications.
-- **Access Notification Policy (Do Not Disturb):** An optional permission that allows FocusBro to automatically silence interruptions (turn on Do Not Disturb) during your focus session and restore your previous notification settings when the session ends. FocusBro does not read or intercept your notifications.
-
-#### C. Alarms & Scheduling (`android.permission.SCHEDULE_EXACT_ALARM`)
-- **Purpose:** Used exclusively to trigger your custom focus routines at the scheduled start time, even when the device is in Doze mode.
-
-#### D. Startup on Boot (`android.permission.RECEIVE_BOOT_COMPLETED`)
-- **Purpose:** Used to reschedule your active focus timers or recurring focus schedules when your device restarts.
-
-#### E. Installed Application Queries (`<queries>`)
-- **Purpose:** FocusBro queries launcher apps locally on your device to display a selection list, allowing you to choose which apps remain accessible during a focus session (such as Phone, Messages, Calendar, or UPI). This list is processed entirely in device memory and is never exported.
+* **No internet access:** FocusBro does not request `android.permission.INTERNET` and cannot send data off your device.
+* **No personal data collected or shared:** We do not collect, store on servers, sell, or share any personal information, app usage history, messages, or device identifiers.
+* **No ads or trackers:** There are zero analytics SDKs, ad networks, or crash-reporting libraries in FocusBro.
 
 ---
 
-### 3. Data Storage and Retention
+## 2. Permissions & How They Are Used
 
-- All user preferences (such as selected focus apps, schedule timers, and local session statistics) are stored locally in the app's private sandbox (`SharedPreferences`).
-- Cloud backup is disabled (`allowBackup="false"`), meaning your focus history does not transfer to cloud storage.
-- You can delete all data at any time by clearing the app's cache and storage in your device settings or by uninstalling the app.
+FocusBro only requests permissions needed for core focus features, all processed locally on your device:
 
----
-
-### 4. Children’s Privacy
-
-FocusBro does not collect any personal information from anyone, including children under the age of 13 (or under the applicable age limit in your jurisdiction). The app is safe for all audiences.
-
----
-
-### 5. Third-Party Links
-
-FocusBro does not contain third-party advertisements or external links, except for optional links to the open-source code repository or issue tracker on GitHub.
+* **Accessibility Service (`BIND_ACCESSIBILITY_SERVICE`):**  
+  Used strictly while a focus session is active to check the foreground app package and window class (so system security prompts stay accessible) and redirect you back to FocusBro if an unselected app is opened.  
+  * Never reads screen text, messages, passwords, or keystrokes (`canRetrieveWindowContent="false"`).  
+  * Never blocks Android System Settings or uninstall screens.  
+  * You can grant, decline, or turn this off anytime in Android System Settings.
+* **Notifications & Do Not Disturb (`POST_NOTIFICATIONS`, `ACCESS_NOTIFICATION_POLICY`):**  
+  Shows your ongoing timer and completion alerts, and optionally pauses Do Not Disturb during focus sessions (restoring it afterward) without reading your notifications.
+* **Schedules & Boot Restore (`SCHEDULE_EXACT_ALARM`, `RECEIVE_BOOT_COMPLETED`):**  
+  Starts your scheduled focus routines on time and restores active timers after your device restarts.
+* **Installed Apps List (`LAUNCHER` query):**  
+  Lists launcher apps locally so you can pick which apps stay available during focus (such as Phone, Messages, Calendar, or UPI). This list never leaves your phone.
 
 ---
 
-### 6. Changes to This Privacy Policy
+## 3. On-Device Storage & Deletion
 
-We may update this Privacy Policy from time to time. Any changes will be reflected by updating the "Last Updated" date at the top of this document. We encourage you to review this policy periodically.
+* Your settings, focus bags, schedules, and session stats stay inside the app's private local storage (`SharedPreferences`).
+* Cloud backup and device transfer are disabled (`allowBackup="false"`).
+* Clear app storage in Android Settings or uninstall FocusBro anytime to erase all data.
 
 ---
 
-### 7. Contact Us
+## 4. Children's Privacy
 
-If you have any questions, concerns, or feedback regarding this Privacy Policy or the app's practices, please contact us:
+FocusBro collects no personal data from anyone, including children under 13.
 
-- **GitHub Repository & Issues:** [https://github.com/sahuom24/focus-Bro](https://github.com/sahuom24/focus-Bro)
-- **Email:** imsahuom@gmail.com
+---
+
+## 5. Policy Updates & Contact
+
+Any updates to this policy will be posted on this page with an updated date.
+
+* **Email:** [imsahuom@gmail.com](mailto:imsahuom@gmail.com)
+* **GitHub:** [https://github.com/sahuom24/focus-Bro](https://github.com/sahuom24/focus-Bro)

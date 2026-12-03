@@ -3,76 +3,86 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Privacy Policy - FocusBro (Break Mode)</title>
+  <title>Privacy Policy — FocusBro</title>
   <style>
     :root {
-      --bg-color: #f8fafc;
-      --card-bg: #ffffff;
-      --text-color: #1e293b;
-      --heading-color: #0f172a;
-      --muted-color: #64748b;
-      --border-color: #e2e8f0;
-      --accent-color: #2563eb;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #334155;
+      --heading: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #0f766e;
+      --accent-soft: #f0fdfa;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg-color: #0f172a;
-        --card-bg: #1e293b;
-        --text-color: #cbd5e1;
-        --heading-color: #f8fafc;
-        --muted-color: #94a3b8;
-        --border-color: #334155;
-        --accent-color: #38bdf8;
+        --bg: #090d16;
+        --card: #111827;
+        --text: #cbd5e1;
+        --heading: #f8fafc;
+        --muted: #94a3b8;
+        --border: #1e293b;
+        --accent: #5eead4;
+        --accent-soft: rgba(94, 234, 212, 0.08);
       }
     }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      line-height: 1.6;
-      background-color: var(--bg-color);
-      color: var(--text-color);
+      line-height: 1.65;
+      background: var(--bg);
+      color: var(--text);
       margin: 0;
-      padding: 24px 16px;
+      padding: 28px 16px;
     }
     .container {
-      max-width: 760px;
+      max-width: 720px;
       margin: 0 auto;
-      background: var(--card-bg);
+      background: var(--card);
       padding: 36px 32px;
-      border-radius: 12px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-      border: 1px solid var(--border-color);
-    }
-    h1, h2, h3 {
-      color: var(--heading-color);
-      margin-top: 28px;
-      margin-bottom: 12px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
     }
     h1 {
-      margin-top: 0;
+      margin: 0 0 8px;
       font-size: 1.85rem;
-      border-bottom: 2px solid var(--border-color);
-      padding-bottom: 12px;
+      color: var(--heading);
     }
     .meta {
       font-size: 0.9rem;
-      color: var(--muted-color);
+      color: var(--muted);
       margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
     }
-    .highlight-box {
-      background-color: rgba(37, 99, 235, 0.08);
-      border-left: 4px solid var(--accent-color);
-      padding: 16px;
-      border-radius: 6px;
-      margin: 20px 0;
+    .summary {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--accent);
+      padding: 14px 16px;
+      border-radius: 8px;
+      margin: 0 0 24px;
+      color: var(--heading);
+    }
+    h2 {
+      font-size: 1.15rem;
+      color: var(--heading);
+      margin: 26px 0 10px;
     }
     ul {
       padding-left: 20px;
+      margin: 8px 0 16px;
     }
     li {
-      margin-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    code {
+      font-size: 0.88em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--border);
     }
     a {
-      color: var(--accent-color);
+      color: var(--accent);
       text-decoration: none;
     }
     a:hover {
@@ -82,61 +92,56 @@
 </head>
 <body>
   <div class="container">
-    <h1>Privacy Policy for FocusBro (Break Mode)</h1>
+    <h1>Privacy Policy for FocusBro</h1>
     <div class="meta">
-      <strong>Last Updated:</strong> November 25, 2026<br>
-      <strong>Effective Date:</strong> November 24, 2026
+      <strong>Last Updated:</strong> December 3, 2026 &nbsp;&middot;&nbsp;
+      <strong>Effective Date:</strong> November 24, 2026 &nbsp;&middot;&nbsp;
+      <strong>Package:</strong> <code>com.focusbro.myapp</code>
     </div>
 
-    <div class="highlight-box">
-      <strong>Key Summary:</strong> FocusBro (<code>com.focusbro.myapp</code>) is 100% offline. It does not collect, track, or share any personal data. It does not even request the Internet permission (<code>android.permission.INTERNET</code>).
+    <div class="summary">
+      <strong>Simple Promise:</strong> FocusBro works <strong>100% offline</strong>. It has no internet permission and collects, stores, or shares <strong>zero</strong> personal data.
     </div>
 
-    <h2>1. Overview and Core Privacy Principle</h2>
-    <p>FocusBro is designed to help you regain focus and take mindful breaks without sacrificing your privacy. We believe your device usage and focus habits are entirely personal to you. Therefore:</p>
+    <h2>1. Zero Data Collection</h2>
     <ul>
-      <li><strong>No Data Collection:</strong> We do not collect, transmit, store remotely, sell, or share any personal information, app usage habits, or device identifiers.</li>
-      <li><strong>No Internet Permission:</strong> The app does not declare or use <code>android.permission.INTERNET</code>. It cannot connect to external servers or transmit information off your device.</li>
-      <li><strong>No Third-Party Trackers:</strong> No advertising SDKs, analytics frameworks, crash-reporting suites, or third-party trackers are included in the app.</li>
+      <li><strong>No internet access:</strong> FocusBro does not request <code>android.permission.INTERNET</code> and cannot send data off your phone.</li>
+      <li><strong>No personal data collected or shared:</strong> We do not collect, sell, or share personal info, app usage history, messages, or device IDs.</li>
+      <li><strong>No ads or trackers:</strong> There are no analytics SDKs, ad networks, or crash-reporting libraries in the app.</li>
     </ul>
 
-    <h2>2. Device Permissions & On-Device Processing</h2>
-    <p>FocusBro requires specific permissions to operate its distraction-blocking and timer features strictly on your device:</p>
-
-    <h3>Accessibility Service (<code>BIND_ACCESSIBILITY_SERVICE</code>)</h3>
-    <p>FocusBro includes an optional Accessibility Service (<code>FocusAccessibilityService</code>) used solely to:</p>
+    <h2>2. Permissions &amp; How They Are Used</h2>
+    <p>Every permission works strictly locally on your phone:</p>
     <ul>
-      <li>Check the foreground app package and window class during a focus session. The window class identifies system security prompts that must remain available. When you open an app that was not selected for your break, FocusBro brings your FocusBro session screen back to the foreground to keep you focused.</li>
-      <li><strong>User Control:</strong> Android System Settings and package installer/uninstall screens are never blocked, and you can grant, decline, or revoke this permission in Android Settings at any time.</li>
-      <li><strong>Privacy Guarantee:</strong> The Accessibility Service <em>does not</em> read, store, or log any screen text, typing, passwords, or personal messages (<code>canRetrieveWindowContent="false"</code>). It operates entirely on-device and never shares data.</li>
+      <li>
+        <strong>Accessibility Service (<code>BIND_ACCESSIBILITY_SERVICE</code>):</strong>
+        Used only during an active focus session to check the foreground app package and window class (so system security prompts stay accessible) and return you to FocusBro if an unselected app is opened. It never reads screen text, messages, passwords, or keystrokes (<code>canRetrieveWindowContent="false"</code>), never blocks System Settings or uninstall screens, and can be turned off anytime in Android Settings.
+      </li>
+      <li>
+        <strong>Notifications &amp; Do Not Disturb (<code>POST_NOTIFICATIONS</code>, <code>ACCESS_NOTIFICATION_POLICY</code>):</strong>
+        Displays your timer countdown and completion alerts, and optionally toggles Do Not Disturb during focus sessions without reading notification content.
+      </li>
+      <li>
+        <strong>Schedules &amp; Boot Restore (<code>SCHEDULE_EXACT_ALARM</code>, <code>RECEIVE_BOOT_COMPLETED</code>):</strong>
+        Starts your scheduled focus routines on time and restores active sessions after a phone restart.
+      </li>
+      <li>
+        <strong>Installed Apps List (<code>LAUNCHER</code> query):</strong>
+        Lists launcher apps locally so you can pick which apps stay available during focus (like Phone, Messages, Calendar, or UPI). This list never leaves your device.
+      </li>
     </ul>
 
-    <h3>Notification Management</h3>
-    <ul>
-      <li><strong>Post Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Displays the ongoing timer status and break completion notifications.</li>
-      <li><strong>Do Not Disturb Access (<code>ACCESS_NOTIFICATION_POLICY</code>):</strong> Optionally silences incoming notifications during your focus session and restores your previous sound profile when the session ends. No notifications are intercepted or read.</li>
-    </ul>
-
-    <h3>Scheduling &amp; Alarms (<code>SCHEDULE_EXACT_ALARM</code>)</h3>
-    <p>Triggers user-scheduled focus sessions at your configured start time, even when the phone is in Doze mode.</p>
-
-    <h3>Startup on Boot (<code>RECEIVE_BOOT_COMPLETED</code>)</h3>
-    <p>Restores active timers and scheduled focus sessions after your device restarts.</p>
-
-    <h3>App Package Queries (<code>&lt;queries&gt;</code>)</h3>
-    <p>Allows the app to display a local list of installed apps so you can choose which essential tools (e.g., Phone, SMS, Calendar, UPI) stay accessible during a break. This list is processed solely in local device memory.</p>
-
-    <h2>3. Data Storage & Deletion</h2>
-    <p>All settings, whitelist configurations, and session records are stored inside the app's local private sandbox (<code>SharedPreferences</code>). Device backups are disabled (<code>allowBackup="false"</code>). You can delete all app data instantly by uninstalling the app or clearing storage in device settings.</p>
+    <h2>3. Storage &amp; Deletion</h2>
+    <p>All settings, focus bags, schedules, and session stats stay inside the app's private local storage (<code>SharedPreferences</code>). Cloud backups are disabled (<code>allowBackup="false"</code>). Clear app storage or uninstall FocusBro anytime to delete all data.</p>
 
     <h2>4. Children's Privacy</h2>
-    <p>FocusBro is safe for users of all ages and does not collect any personal data from anyone, including children under 13.</p>
+    <p>FocusBro does not collect any personal information from anyone, including children under 13.</p>
 
-    <h2>5. Contact Us</h2>
-    <p>If you have any questions about this Privacy Policy, please reach out:</p>
+    <h2>5. Policy Updates &amp; Contact</h2>
+    <p>Any updates to this policy will be posted on this page with a new date.</p>
     <ul>
-      <li><strong>GitHub:</strong> <a href="https://github.com/sahuom24/focus-Bro" target="_blank" rel="noopener">https://github.com/sahuom24/focus-Bro</a></li>
       <li><strong>Email:</strong> <a href="mailto:imsahuom@gmail.com">imsahuom@gmail.com</a></li>
+      <li><strong>GitHub:</strong> <a href="https://github.com/sahuom24/focus-Bro" target="_blank" rel="noopener">github.com/sahuom24/focus-Bro</a></li>
     </ul>
   </div>
 </body>
