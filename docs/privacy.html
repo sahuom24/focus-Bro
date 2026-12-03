@@ -96,26 +96,27 @@
     <div class="meta">
       <strong>Last Updated:</strong> December 3, 2026 &nbsp;&middot;&nbsp;
       <strong>Effective Date:</strong> November 24, 2026 &nbsp;&middot;&nbsp;
+      <strong>Developer:</strong> Tejashvi Kumawat &nbsp;&middot;&nbsp;
       <strong>Package:</strong> <code>com.focusbro.myapp</code>
     </div>
 
     <div class="summary">
-      <strong>Simple Promise:</strong> FocusBro works <strong>100% offline</strong>. It has no internet permission and collects, stores, or shares <strong>zero</strong> personal data.
+      <strong>Simple Promise:</strong> FocusBro works <strong>100% offline</strong>. It has no internet permission and collects, transmits, or shares <strong>zero</strong> personal or sensitive user data.
     </div>
 
-    <h2>1. Zero Data Collection</h2>
+    <h2>1. Zero Data Collection &amp; Third-Party Sharing</h2>
     <ul>
-      <li><strong>No internet access:</strong> FocusBro does not request <code>android.permission.INTERNET</code> and cannot send data off your phone.</li>
-      <li><strong>No personal data collected or shared:</strong> We do not collect, sell, or share personal info, app usage history, messages, or device IDs.</li>
+      <li><strong>No internet access:</strong> FocusBro does not declare <code>android.permission.INTERNET</code> and enforces <code>usesCleartextTraffic="false"</code>, so data cannot leave your phone.</li>
+      <li><strong>No personal data collected or shared:</strong> We do not collect, upload, sell, or share personal info, app usage history, messages, or device IDs with third parties.</li>
       <li><strong>No ads or trackers:</strong> There are no analytics SDKs, ad networks, or crash-reporting libraries in the app.</li>
     </ul>
 
-    <h2>2. Permissions &amp; How They Are Used</h2>
-    <p>Every permission works strictly locally on your phone:</p>
+    <h2>2. Permissions &amp; On-Device Data Access</h2>
+    <p>Every permission operates strictly locally inside your device memory:</p>
     <ul>
       <li>
         <strong>Accessibility Service (<code>BIND_ACCESSIBILITY_SERVICE</code>):</strong>
-        Used only during an active focus session to check the foreground app package and window class (so system security prompts stay accessible) and return you to FocusBro if an unselected app is opened. It never reads screen text, messages, passwords, or keystrokes (<code>canRetrieveWindowContent="false"</code>), never blocks System Settings or uninstall screens, and can be turned off anytime in Android Settings.
+        Used only during an active focus session to check the foreground app package name and window class (so system security prompts stay accessible) and return you to FocusBro if an unselected app is opened. It never reads screen text, messages, passwords, or keystrokes (<code>canRetrieveWindowContent="false"</code>), never blocks System Settings or uninstall screens, and can be turned off anytime in Android Settings.
       </li>
       <li>
         <strong>Notifications &amp; Do Not Disturb (<code>POST_NOTIFICATIONS</code>, <code>ACCESS_NOTIFICATION_POLICY</code>):</strong>
@@ -131,15 +132,21 @@
       </li>
     </ul>
 
-    <h2>3. Storage &amp; Deletion</h2>
-    <p>All settings, focus bags, schedules, and session stats stay inside the app's private local storage (<code>SharedPreferences</code>). Cloud backups are disabled (<code>allowBackup="false"</code>). Clear app storage or uninstall FocusBro anytime to delete all data.</p>
+    <h2>3. Secure Data Handling, Retention &amp; Deletion</h2>
+    <ul>
+      <li><strong>Private Sandbox Isolation:</strong> Settings, focus bags, schedules, and session stats are stored solely inside FocusBro's private Android sandbox (<code>Context.MODE_PRIVATE</code> <code>SharedPreferences</code>), protected by Android OS-level isolation.</li>
+      <li><strong>No Network Transmission or Backups:</strong> Data never leaves your device. Cloud backups (<code>allowBackup="false"</code>) and device-to-device data extraction (<code>data_extraction_rules.xml</code>) are completely disabled.</li>
+      <li><strong>Retention:</strong> Focus history is stored locally only (capped at the 60 most recent sessions) alongside your current preferences until deleted.</li>
+      <li><strong>Deletion:</strong> Permanently erase all app data anytime via <strong>Android Settings &rarr; Apps &rarr; FocusBro &rarr; Clear storage</strong> or by uninstalling FocusBro.</li>
+    </ul>
 
     <h2>4. Children's Privacy</h2>
-    <p>FocusBro does not collect any personal information from anyone, including children under 13.</p>
+    <p>FocusBro does not collect any personal or sensitive information from anyone, including children under 13.</p>
 
     <h2>5. Policy Updates &amp; Contact</h2>
     <p>Any updates to this policy will be posted on this page with a new date.</p>
     <ul>
+      <li><strong>Developer:</strong> Tejashvi Kumawat (FocusBro)</li>
       <li><strong>Email:</strong> <a href="mailto:imsahuom@gmail.com">imsahuom@gmail.com</a></li>
       <li><strong>GitHub:</strong> <a href="https://github.com/sahuom24/focus-Bro" target="_blank" rel="noopener">github.com/sahuom24/focus-Bro</a></li>
     </ul>
