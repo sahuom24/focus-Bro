@@ -1,23 +1,67 @@
 # FocusBro
 
-FocusBro is an offline Android focus timer. Choose which apps stay available, start a session, or schedule a recurring routine. The optional accessibility service returns you to the timer when you open a restricted app. Android Settings, phone and messaging remain available.
+**FocusBro** (`com.focusbro.myapp`) is an offline-first Android focus timer built with Kotlin and Jetpack Compose. Pick which essential apps stay within reach, start a focus session, or automate recurring routines — with **zero internet permission**, **zero trackers**, and **on-device storage only**.
 
 ![FocusBro home screen](release/screenshots/Home.png)
 
-## Android release
+## Key Capabilities
+- **Custom Focus Sessions (`Home`):** Set 5 min – 16 h durations, switch app bags on the fly, and optionally silence interruptions (Do Not Disturb, restored automatically when the session ends).
+- **Essential App Bags (`Apps`):** Configure up to 3 reusable app bags (`Default`, `Study`, `Travel`) with up to 6 chosen apps each. Phone, Messages, UPI/banking, Settings, keyboards, and OEM Game Boosters remain available without breaking allowed apps.
+- **Alarm-Style Routines (`Schedule`):** Toggle recurring schedules on/off in one tap and edit routine times (`Starts` / `Ends` + duration presets), repeat days (`S M T W T F S`), and allowed app bags cleanly.
+- **Privacy & Policy Safety (`Settings`):** Non-dismissible prominent disclosure for `AccessibilityService` (`canRetrieveWindowContent="false"`), streak-aware early-exit protection, `allowBackup="false"`, and no cloud data sync.
 
-[Signed FocusBro 1.2.2 app bundle](release/FocusBro-1.2.2-release.aab) · [Release details](release/README.md) · [Privacy policy](PRIVACY_POLICY.md)
+---
 
-Package: com.focusbro.myapp. Minimum Android 8 (API 26). Target Android 16 (API 36).
+## Repository Structure
 
-## Build and verify
+```text
+FocusBro/
+├── app/
+│   ├── build.gradle.kts                 # App config (minSdk 26, targetSdk 36, Compose BOM, signing hook)
+│   └── src/
+│       ├── main/AndroidManifest.xml     # Permissions, narrow <queries>, unexported receivers, service meta
+│       ├── main/java/dev/breakmode/
+│       │   ├── apps/                    # Launcher catalog & Phone/SMS/UPI/Search resolvers
+│       │   ├── blocker/                 # FocusAccessibilityService + pure FocusBlockerPolicy engine
+│       │   ├── session/                 # BreakRepository, models, alarms, schedules, notifications, DND
+│       │   └── ui/                      # MainActivity, ViewModel, Compose screens & glass components
+│       └── test/java/dev/breakmode/     # JVM policy/formatting tests & Robolectric Compose/repo tests
+├── docs/
+│   ├── ARCHITECTURE.md                  # Full architecture, blocker pipeline, security & build runbook
+│   ├── privacy.html                     # Static HTML Privacy Policy
+│   └── moto-unplugged-research.md       # Initial product design reference notes
+├── release/
+│   ├── FocusBro-1.2.2-release.aab       # Signed Play Store App Bundle (versionCode 10)
+│   ├── FocusBro-Play-submission.txt     # Store listing copy, release notes & reviewer instructions
+│   ├── README.md                        # Release verification summary
+│   ├── SHA256SUMS.txt                   # Bundle checksum
+│   └── screenshots/                     # Reference Play Store screenshots
+├── PRIVACY_POLICY.md                    # Markdown Privacy Policy
+├── build.gradle.kts
+├── settings.gradle.kts
+└── gradlew / gradlew.bat
+```
 
-Install JDK 17 and Android SDK platform 36. Point ANDROID_HOME or local.properties at the SDK. From the repository root run:
+---
 
-    ./gradlew assembleDebug testDebugUnitTest lintRelease
+## Build, Test & Release Quick Start
 
-Use gradlew.bat on Windows. The Robolectric tests on Windows ARM require an x64 JDK. To build a signed Play bundle, configure the existing upload key through the ignored keystore.properties file or set FOCUSBRO_SIGNING_PROPERTIES to its path, then run:
+Requires **JDK 17** and **Android SDK 36** (`ANDROID_HOME` or `local.properties`).
 
-    ./gradlew bundleRelease
+```powershell
+# Run pure-JVM unit tests (FocusBlockerPolicy + ScheduleFormatting)
+.\gradlew.bat testDebugUnitTest --tests dev.breakmode.blocker.FocusBlockerPolicyTest --tests dev.breakmode.ui.components.ScheduleFormattingTest
 
-Signing properties are storeFile, storePassword, keyAlias and keyPassword. Relative key paths resolve from the properties file. Keep signing credentials outside version control.
+# Run full test suite (Robolectric tests require an x64 JDK on Windows)
+.\gradlew.bat testDebugUnitTest
+
+# Run Release Lint
+.\gradlew.bat lintRelease
+
+# Build signed Play Store .aab and test .apk (requires git-ignored keystore.properties)
+.\gradlew.bat bundleRelease assembleRelease
+```
+
+Signing credentials (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) live in git-ignored `keystore.properties` (or `FOCUSBRO_SIGNING_PROPERTIES`).
+
+See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the full architecture diagram, Accessibility blocker pipeline, security guarantees, and Play Store release guide. See **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** for data-handling details.

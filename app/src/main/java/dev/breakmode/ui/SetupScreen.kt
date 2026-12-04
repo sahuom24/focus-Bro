@@ -1,11 +1,5 @@
 package dev.breakmode.ui
 
-import android.app.TimePickerDialog
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,29 +19,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -60,29 +43,23 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.breakmode.session.AppBucket
 import dev.breakmode.session.BreakRecord
 import dev.breakmode.session.BreakSettings
 import dev.breakmode.session.FocusSchedule
-import dev.breakmode.session.FocusScheduleManager
 import dev.breakmode.session.Wallpaper
-import dev.breakmode.ui.components.DayOfWeekSelector
 import dev.breakmode.ui.components.RoutinesBlockItView
-import dev.breakmode.ui.components.SlideToAction
-import dev.breakmode.ui.components.SuitcasesRow
 import kotlin.math.roundToInt
 
 enum class AppTab(val title: String) {
@@ -125,7 +102,6 @@ fun SetupScreen(
     var selectedTab by remember { mutableStateOf(AppTab.TIMER) }
     var renameBucketTarget by remember { mutableStateOf<AppBucket?>(null) }
     var renameText by remember { mutableStateOf("") }
-    var showAddScheduleDialog by remember { mutableStateOf(false) }
     var showSelectBucketPrompt by remember { mutableStateOf(false) }
     var showCustomMinutesDialog by remember { mutableStateOf(false) }
     var customMinutesInput by remember { mutableStateOf(settings.minutes.toString()) }
@@ -379,18 +355,6 @@ fun SetupScreen(
             },
         )
     }
-
-    // Add Schedule Dialog
-    if (showAddScheduleDialog) {
-        AddScheduleDialog(
-            buckets = settings.buckets,
-            onDismiss = { showAddScheduleDialog = false },
-            onConfirm = { schedule ->
-                onAddSchedule(schedule)
-                showAddScheduleDialog = false
-            },
-        )
-    }
 }
 
 // ---------------------------------------------------------------- TAB 1: TIMER
@@ -492,169 +456,6 @@ private fun BucketsPageTab(
         }
         Text("Phone and Messages remain available during a session.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(12.dp))
-    }
-}
-
-@Composable
-private fun SchedulesPageTab(
-    schedules: List<FocusSchedule>,
-    buckets: List<AppBucket>,
-    onToggle: (String, Boolean) -> Unit,
-    onDelete: (String) -> Unit,
-    onAddClick: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(18.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = "Automatic Routines",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Lock down automatically at scheduled times.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            Button(
-                onClick = onAddClick,
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Add")
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        if (schedules.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = colors.surface),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "No routines created yet",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Tap '+ Add' to set up automatic focus blocks for bedtime, study, or deep work.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        } else {
-            schedules.forEach { schedule ->
-                val bucketName = buckets.firstOrNull { it.id == schedule.bucketId }?.name ?: "All apps"
-                val startStr = String.format("%02d:%02d", schedule.startHour, schedule.startMinute)
-                val endTotalMins = (schedule.startHour * 60 + schedule.startMinute + schedule.durationMinutes) % (24 * 60)
-                val endStr = String.format("%02d:%02d", endTotalMins / 60, endTotalMins % 60)
-
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = colors.surface),
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                    ) {
-                        // Title row with switch & delete
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = schedule.name.uppercase(),
-                                    style = TextStyle(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 2.sp,
-                                    ),
-                                    color = if (schedule.enabled) colors.primary else colors.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = "$startStr → $endStr",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = colors.primary.copy(alpha = 0.15f),
-                                    ) {
-                                        Text(
-                                            text = formatMinutes(schedule.durationMinutes),
-                                            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
-                                            color = colors.primary,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "Bag: $bucketName",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
-
-                            IconButton(onClick = { onDelete(schedule.id) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = colors.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            Switch(
-                                checked = schedule.enabled,
-                                onCheckedChange = { onToggle(schedule.id, it) },
-                            )
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        // Day of week chips row (BlockIt inspired)
-                        DayOfWeekSelector(
-                            selectedDays = schedule.daysOfWeek,
-                            onToggleDay = {},
-                            activeColor = if (schedule.enabled) colors.primary else Color(0xFF44444A),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -818,214 +619,6 @@ private fun AnalysisPageTab(
             }
         }
     }
-}
-
-// ------------------------------------------------------------- SHARED DIALOGS
-@Composable
-private fun AddScheduleDialog(
-    buckets: List<AppBucket>,
-    onDismiss: () -> Unit,
-    onConfirm: (FocusSchedule) -> Unit,
-) {
-    val context = LocalContext.current
-    var name by remember { mutableStateOf("Bedtime") }
-    var startHour by remember { mutableIntStateOf(22) }
-    var startMinute by remember { mutableIntStateOf(0) }
-    var endHour by remember { mutableIntStateOf(6) }
-    var endMinute by remember { mutableIntStateOf(0) }
-    var selectedDays by remember { mutableStateOf(setOf(1, 2, 3, 4, 5, 6, 7)) } // Everyday
-    var selectedBucketId by remember { mutableStateOf(buckets.firstOrNull()?.id ?: "default") }
-
-    val calculateDuration = { sH: Int, sM: Int, eH: Int, eM: Int ->
-        val startTotal = sH * 60 + sM
-        val endTotal = eH * 60 + eM
-        val diff = endTotal - startTotal
-        if (diff > 0) diff else (24 * 60 + diff)
-    }
-
-    val duration = calculateDuration(startHour, startMinute, endHour, endMinute)
-
-    val openStartTimePicker = {
-        TimePickerDialog(
-            context,
-            { _, h, m ->
-                startHour = h
-                startMinute = m
-            },
-            startHour,
-            startMinute,
-            DateFormat.is24HourFormat(context),
-        ).show()
-    }
-
-    val openEndTimePicker = {
-        TimePickerDialog(
-            context,
-            { _, h, m ->
-                endHour = h
-                endMinute = m
-            },
-            endHour,
-            endMinute,
-            DateFormat.is24HourFormat(context),
-        ).show()
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add Focus Routine") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Routine name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(16.dp))
-
-                Text(
-                    text = "Time Window (Tap to change)",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    // Start time card
-                    Card(
-                        onClick = openStartTimePicker,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        ),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = "START TIME",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = String.format("%02d:%02d", startHour, startMinute),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Tap to set",
-                                style = TextStyle(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    // End time card
-                    Card(
-                        onClick = openEndTimePicker,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        ),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = "END TIME",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = String.format("%02d:%02d", endHour, endMinute),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Tap to set",
-                                style = TextStyle(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Total focus duration: ${formatMinutes(duration)}",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                // Days selection
-                Text(text = "Repeat on days", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(8.dp))
-                DayOfWeekSelector(
-                    selectedDays = selectedDays,
-                    onToggleDay = { day ->
-                        selectedDays = if (day in selectedDays) {
-                            if (selectedDays.size > 1) selectedDays - day else selectedDays
-                        } else {
-                            selectedDays + day
-                        }
-                    },
-                )
-
-                Spacer(Modifier.height(16.dp))
-
-                // Bag selection
-                Text(text = "Allowed Bag", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    buckets.forEach { b ->
-                        FilterChip(
-                            selected = selectedBucketId == b.id,
-                            onClick = { selectedBucketId = b.id },
-                            label = { Text(b.name) },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(
-                        FocusSchedule(
-                            name = name.ifBlank { "Routine" },
-                            startHour = startHour,
-                            startMinute = startMinute,
-                            durationMinutes = duration,
-                            daysOfWeek = selectedDays,
-                            bucketId = selectedBucketId,
-                            enabled = true,
-                        ),
-                    )
-                },
-            ) { Text("Save") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }
 
 // ------------------------------------------------------------- SHARED HELPERS
