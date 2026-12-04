@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import android.telecom.TelecomManager
 import android.text.TextUtils
@@ -19,15 +20,160 @@ import dev.breakmode.apps.DefaultCommunicationApps
 import dev.breakmode.session.BreakRepository
 import dev.breakmode.ui.MainActivity
 
+internal enum class WindowAction {
+    ALLOW,
+    RETURN_TO_FOCUS_HOME,
+    BLOCK,
+}
+
+internal data class WindowDecision(
+    val action: WindowAction,
+    val nextInAllowedAppFlow: Boolean,
+)
+
 /**
- * Enforces focus mode by restricting non-essential apps while ensuring essential
- * Android system controls (notifications, DND, quick panel, sound, volume, incoming calls)
+ * Pure policy engine for window-state enforcement so all allow/block rules are deterministic
+ * and directly unit-testable on the JVM.
+ */
+internal object FocusBlockerPolicy {
+
+    fun decide(
+        packageName: String,
+        className: String,
+        ownPackageName: String,
+        allowedPackages: Set<String>,
+        inAllowedAppFlow: Boolean,
+        isDialerOrSms: () -> Boolean,
+        isUpiOrBanking: () -> Boolean,
+        isInputMethod: () -> Boolean,
+        isSystemCamera: () -> Boolean,
+        isHomeLauncher: () -> Boolean,
+        isLaunchableFrontendApp: () -> Boolean,
+    ): WindowDecision {
+        // FocusBro itself always ends any transient allowed-app flow (e.g., camera capture).
+        if (packageName == ownPackageName) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = false)
+        }
+
+        // User-selected essential apps, dialer, SMS, and UPI/banking apps are explicitly allowed.
+        if (packageName in allowedPackages || isDialerOrSms() || isUpiOrBanking()) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = true)
+        }
+
+        // Keep Android System Settings and Package Installers accessible per Play Policy.
+        if (isSettingsOrInstaller(packageName)) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = false)
+        }
+
+        // Core Android system UI, dialogs, pickers, biometrics, and auth prompts never trigger a block.
+        if (packageName in FocusAccessibilityService.SYSTEM_PACKAGES ||
+            isBiometricOrSecurity(packageName, className)
+        ) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = inAllowedAppFlow)
+        }
+
+        // Keyboards (Gboard, Samsung Keyboard, SwiftKey, etc.) must always work inside allowed apps.
+        if (packageName in FocusAccessibilityService.KNOWN_IME_PACKAGES || isInputMethod()) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = inAllowedAppFlow)
+        }
+
+        // OEM Game Boosters / Game Mode overlays launch automatically alongside allowed games (e.g., Chess).
+        if (isGameBoosterOrHelper(packageName, className)) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = inAllowedAppFlow)
+        }
+
+        // Helper flows launched directly from an allowed app (system Camera capture, Play Games sign-in overlay).
+        if (inAllowedAppFlow && (packageName in ALLOWED_APP_HELPER_PACKAGES || isSystemCamera())) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = true)
+        }
+
+        // Do not allow exiting to the home screen while a focus session is active.
+        if (isHomeLauncher()) {
+            return WindowDecision(WindowAction.RETURN_TO_FOCUS_HOME, nextInAllowedAppFlow = false)
+        }
+
+        // Only block user-launchable frontend apps (MAIN/LAUNCHER). Deep OS/background services
+        // and overlays have no launcher entry (and cannot be picked in FocusBro) and stay untouched.
+        if (!isLaunchableFrontendApp()) {
+            return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = inAllowedAppFlow)
+        }
+
+        return WindowDecision(WindowAction.BLOCK, nextInAllowedAppFlow = false)
+    }
+
+    fun isSettingsOrInstaller(packageName: String): Boolean {
+        return packageName == "com.android.settings" ||
+            packageName.endsWith(".settings") ||
+            packageName.startsWith("com.android.settings.") ||
+            packageName.startsWith("com.samsung.android.settings") ||
+            packageName in FocusAccessibilityService.PACKAGE_INSTALLER_PACKAGES
+    }
+
+    fun isBiometricOrSecurity(packageName: String, className: String): Boolean {
+        val lowerPkg = packageName.lowercase()
+        val lowerClass = className.lowercase()
+
+        if (lowerPkg.contains("fingerprint") ||
+            lowerPkg.contains("biometric") ||
+            lowerPkg.contains("authframework") ||
+            lowerPkg.contains("authservice") ||
+            lowerPkg.contains("securityadd") ||
+            lowerPkg.contains("guardprovider") ||
+            lowerPkg.contains("keyguard") ||
+            lowerPkg.contains("permissioncontroller") ||
+            lowerPkg.contains("intentresolver")
+        ) {
+            return true
+        }
+
+        return lowerClass.contains("fingerprint") ||
+            lowerClass.contains("biometric") ||
+            lowerClass.contains("faceunlock") ||
+            lowerClass.contains("credential") ||
+            lowerClass.contains("confirmlock") ||
+            lowerClass.contains("keyguard") ||
+            lowerClass.contains("devicecredential") ||
+            lowerClass.contains("resolveractivity") ||
+            lowerClass.contains("chooseractivity")
+    }
+
+    fun isGameBoosterOrHelper(packageName: String, className: String): Boolean {
+        if (packageName in FocusAccessibilityService.GAME_BOOSTER_PACKAGES) return true
+        val lowerPkg = packageName.lowercase()
+        val lowerClass = className.lowercase()
+        return GAME_HELPER_TOKENS.any { token ->
+            lowerPkg.contains(token) || lowerClass.contains(token)
+        }
+    }
+
+    private val GAME_HELPER_TOKENS = listOf(
+        "gamebooster",
+        "gametools",
+        "gamespace",
+        "gamecube",
+        "gamemode",
+        "gameturbo",
+        "gameoverlay",
+        "gamewidget",
+        "gameassistant",
+    )
+
+    private val ALLOWED_APP_HELPER_PACKAGES = setOf(
+        "com.google.android.play.games",
+    )
+}
+
+/**
+ * Enforces focus mode by restricting disallowed user-facing frontend apps while ensuring essential
+ * Android system controls, keyboards, OEM game helpers, notifications, calls, and settings
  * remain fully accessible.
  */
 class FocusAccessibilityService : AccessibilityService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastToastTime = 0L
+    private var lastBreakStartedAtMillis = -1L
+    private var inAllowedAppFlow = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -55,69 +201,54 @@ class FocusAccessibilityService : AccessibilityService() {
         val active = repository.active.value ?: return
 
         if (active.isOver()) {
+            inAllowedAppFlow = false
             repository.syncWithClock()
             return
         }
 
-        // Always allow our own app
-        if (packageName == applicationContext.packageName) return
-
-        // Always allow the apps explicitly chosen by the user for this break
-        if (packageName in active.allowedPackages) return
-
-        // Always allow essential Android system UI (notifications, quick panel, DND, volume, lock screen)
-        if (packageName in SYSTEM_PACKAGES) return
-
-        // Always allow biometric / fingerprint / credential confirmation prompts
-        if (isBiometricOrSecurity(packageName, className)) return
-
-        // Always allow active input methods (keyboards)
-        if (isInputMethod(packageName)) return
-
-        // Always allow phone calls / dialer for safety
-        if (isDialerOrInCall(packageName)) return
-
-        // Always allow default messaging app (SMS)
-        if (isDefaultMessagesApp(packageName)) return
-
-        // Always allow UPI payments, digital wallets, and banking apps so transactions are never interrupted
-        if (isUpiOrBankingApp(packageName)) return
-
-        // Always allow Android System Settings and Package Installers so the user can always
-        // adjust device settings, disable this service, or uninstall any app per Play Policy.
-        if (packageName == "com.android.settings" ||
-            packageName.endsWith(".settings") ||
-            packageName in PACKAGE_INSTALLER_PACKAGES
-        ) {
-            return
+        if (lastBreakStartedAtMillis != active.startedAtMillis) {
+            lastBreakStartedAtMillis = active.startedAtMillis
+            inAllowedAppFlow = false
         }
 
-        // Do not allow exiting to home screen while a focus session is active
-        if (isLauncherPackage(packageName)) {
-            val intent = Intent(this, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            }
-            runCatching { startActivity(intent) }
-            return
-        }
+        val decision = FocusBlockerPolicy.decide(
+            packageName = packageName,
+            className = className,
+            ownPackageName = applicationContext.packageName,
+            allowedPackages = active.allowedPackages,
+            inAllowedAppFlow = inAllowedAppFlow,
+            isDialerOrSms = { isDialerOrInCall(packageName) || isDefaultMessagesApp(packageName) },
+            isUpiOrBanking = { isUpiOrBankingApp(packageName) },
+            isInputMethod = { isInputMethod(packageName) },
+            isSystemCamera = { isCameraPackage(packageName) },
+            isHomeLauncher = { isLauncherPackage(packageName) },
+            isLaunchableFrontendApp = { isLaunchableFrontendApp(packageName) },
+        )
 
-        // The app is not allowed: restrict it immediately
-        blockApp(packageName)
+        inAllowedAppFlow = decision.nextInAllowedAppFlow
+
+        when (decision.action) {
+            WindowAction.ALLOW -> return
+            WindowAction.RETURN_TO_FOCUS_HOME -> bringFocusScreenToFront()
+            WindowAction.BLOCK -> blockApp(packageName)
+        }
     }
 
-    private fun blockApp(packageName: String) {
-        // Bring the focus mode session screen directly to the foreground
+    private fun bringFocusScreenToFront(blockedPackageName: String? = null) {
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
                 Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
-            putExtra(EXTRA_BLOCKED_PACKAGE, packageName)
+            if (blockedPackageName != null) {
+                putExtra(EXTRA_BLOCKED_PACKAGE, blockedPackageName)
+            }
         }
         runCatching { startActivity(intent) }
+    }
+
+    private fun blockApp(packageName: String) {
+        bringFocusScreenToFront(blockedPackageName = packageName)
 
         val now = System.currentTimeMillis()
         if (now - lastToastTime > TOAST_INTERVAL_MS) {
@@ -133,6 +264,15 @@ class FocusAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isLaunchableFrontendApp(packageName: String): Boolean {
+        return runCatching {
+            val intent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setPackage(packageName)
+            packageManager.queryIntentActivities(intent, 0).isNotEmpty()
+        }.getOrDefault(false)
+    }
+
     private fun isLauncherPackage(packageName: String): Boolean {
         return runCatching {
             val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
@@ -145,8 +285,28 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private fun isInputMethod(packageName: String): Boolean {
         return runCatching {
+            val defaultIme = Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.DEFAULT_INPUT_METHOD,
+            )
+            if (defaultIme != null &&
+                ComponentName.unflattenFromString(defaultIme)?.packageName == packageName
+            ) {
+                return true
+            }
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return false
-            imm.inputMethodList.any { it.packageName == packageName }
+            imm.enabledInputMethodList.any { it.packageName == packageName } ||
+                imm.inputMethodList.any { it.packageName == packageName }
+        }.getOrDefault(false)
+    }
+
+    private fun isCameraPackage(packageName: String): Boolean {
+        if (packageName in KNOWN_CAMERA_PACKAGES) return true
+        return runCatching {
+            val photoIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).setPackage(packageName)
+            if (packageManager.queryIntentActivities(photoIntent, 0).isNotEmpty()) return true
+            val videoIntent = Intent(MediaStore.ACTION_VIDEO_CAPTURE).setPackage(packageName)
+            packageManager.queryIntentActivities(videoIntent, 0).isNotEmpty()
         }.getOrDefault(false)
     }
 
@@ -164,32 +324,6 @@ class FocusAccessibilityService : AccessibilityService() {
         return packageName == "com.google.android.apps.messaging" ||
             packageName == "com.android.mms" ||
             packageName == "com.samsung.android.messaging"
-    }
-
-    private fun isBiometricOrSecurity(packageName: String, className: String): Boolean {
-        val lowerPkg = packageName.lowercase()
-        val lowerClass = className.lowercase()
-
-        // Known biometric & auth service packages across Android OEMs (Samsung, Xiaomi, Oppo, Vivo, Google)
-        if (lowerPkg.contains("fingerprint") ||
-            lowerPkg.contains("biometric") ||
-            lowerPkg.contains("authframework") ||
-            lowerPkg.contains("authservice") ||
-            lowerPkg.contains("securityadd") ||
-            lowerPkg.contains("guardprovider") ||
-            lowerPkg.contains("keyguard")
-        ) {
-            return true
-        }
-
-        // Biometric prompt, credential prompt, and lock screen verification classes
-        return lowerClass.contains("fingerprint") ||
-            lowerClass.contains("biometric") ||
-            lowerClass.contains("faceunlock") ||
-            lowerClass.contains("credential") ||
-            lowerClass.contains("confirmlock") ||
-            lowerClass.contains("keyguard") ||
-            lowerClass.contains("devicecredential")
     }
 
     private fun isUpiOrBankingApp(packageName: String): Boolean {
@@ -214,6 +348,54 @@ class FocusAccessibilityService : AccessibilityService() {
     companion object {
         const val EXTRA_BLOCKED_PACKAGE = "dev.breakmode.extra.BLOCKED_PACKAGE"
         private const val TOAST_INTERVAL_MS = 2000L
+
+        val KNOWN_IME_PACKAGES = setOf(
+            "com.google.android.inputmethod.latin", // Gboard
+            "com.samsung.android.honeyboard",       // Samsung Keyboard
+            "com.touchtype.swiftkey",               // Microsoft SwiftKey
+            "com.miui.inputmethod",                 // Xiaomi IME
+            "com.oplus.inputmethod",                // Oppo/OnePlus IME
+            "com.android.inputmethod.latin",        // AOSP Keyboard
+        )
+
+        val KNOWN_CAMERA_PACKAGES = setOf(
+            "com.android.camera",
+            "com.android.camera2",
+            "com.google.android.GoogleCamera",
+            "com.sec.android.app.camera",
+            "com.oplus.camera",
+            "com.oppo.camera",
+            "com.oneplus.camera",
+            "com.miui.camera",
+            "com.vivo.camera",
+            "com.huawei.camera",
+            "com.motorola.camera3",
+            "com.nothing.camera",
+            "com.sonyericsson.android.camera",
+        )
+
+        val GAME_BOOSTER_PACKAGES = setOf(
+            "com.samsung.android.game.gametools",
+            "com.samsung.android.game.gos",
+            "com.samsung.android.game.gamehome",
+            "com.oplus.games",
+            "com.coloros.gamespace",
+            "com.coloros.gamespaceui",
+            "com.oneplus.gamespace",
+            "com.heytap.games",
+            "com.xiaomi.joyose",
+            "com.xiaomi.gamecenter.sdk.service",
+            "com.miui.gamecenter.sdk.service",
+            "com.vivo.gamecube",
+            "com.iqoo.gamecube",
+            "com.vivo.gamewatch",
+            "com.motorola.gamemode",
+            "com.asus.gamewidget",
+            "com.asus.armoury",
+            "com.nothing.gamemode",
+            "com.blackshark.gameassistant",
+            "cn.nubia.gamemode",
+        )
 
         val UPI_AND_BANKING_PACKAGES = setOf(
             "com.google.android.apps.nbu.paisa.user", // Google Pay
@@ -267,11 +449,24 @@ class FocusAccessibilityService : AccessibilityService() {
             "com.oneplus.systemui",
             "com.android.permissioncontroller",
             "com.google.android.permissioncontroller",
+            "com.samsung.android.permissioncontroller",
+            "com.lbe.security.miui",
+            "com.oplus.securitypermission",
+            "com.coloros.securitypermission",
+            "com.vivo.permissionmanager",
             "com.google.android.gms",
+            "com.google.android.gsf",
+            "com.google.android.as",
+            "com.google.android.tts",
+            "com.google.android.webview",
+            "com.android.webview",
+            "com.android.htmlviewer",
             "com.android.keyguard",
             "com.samsung.android.biometrics.app.setting",
             "com.samsung.android.authframework",
             "com.samsung.android.authservice",
+            "com.samsung.android.samsungpass",
+            "com.samsung.android.samsungpassautofill",
             "com.sec.android.app.syscal",
             "com.coloros.fingerprint",
             "com.oplus.fingerprint",
@@ -280,10 +475,27 @@ class FocusAccessibilityService : AccessibilityService() {
             "com.miui.securityadd",
             "com.miui.guardprovider",
             "com.miui.securitycenter",
+            "com.miui.securitycore",
+            "com.miui.powerkeeper",
+            "com.miui.notification",
             "com.vivo.fingerprint",
             "com.vivo.safecenter",
+            "com.android.intentresolver",
+            "com.google.android.intentresolver",
+            "com.samsung.android.app.sharesheet",
             "com.android.documentsui",
             "com.google.android.documentsui",
+            "com.android.providers.media",
+            "com.android.providers.media.module",
+            "com.google.android.providers.media.module",
+            "com.android.providers.downloads",
+            "com.android.providers.downloads.ui",
+            "com.android.externalstorage",
+            "com.android.printspooler",
+            "com.android.captiveportallogin",
+            "com.google.android.captiveportallogin",
+            "com.android.nfc",
+            "com.android.bluetooth",
             "com.android.cellbroadcastreceiver",
             "com.google.android.cellbroadcastreceiver",
             "com.android.emergency",

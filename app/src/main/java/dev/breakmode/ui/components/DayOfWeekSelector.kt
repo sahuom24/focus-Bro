@@ -4,12 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -19,24 +15,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
 
-private val DayLabels = listOf(
-    Calendar.SUNDAY to "S",
-    Calendar.MONDAY to "M",
-    Calendar.TUESDAY to "T",
-    Calendar.WEDNESDAY to "W",
-    Calendar.THURSDAY to "T",
-    Calendar.FRIDAY to "F",
-    Calendar.SATURDAY to "S",
+private data class DayOption(
+    val dayOfWeek: Int,
+    val shortLabel: String,
+    val fullName: String,
+)
+
+private val DayOptions = listOf(
+    DayOption(Calendar.SUNDAY, "S", "Sunday"),
+    DayOption(Calendar.MONDAY, "M", "Monday"),
+    DayOption(Calendar.TUESDAY, "T", "Tuesday"),
+    DayOption(Calendar.WEDNESDAY, "W", "Wednesday"),
+    DayOption(Calendar.THURSDAY, "T", "Thursday"),
+    DayOption(Calendar.FRIDAY, "F", "Friday"),
+    DayOption(Calendar.SATURDAY, "S", "Saturday"),
 )
 
 /**
- * Modern day-of-week selector inspired by BlockIt's routine scheduler.
+ * Clean 7-day pill selector with day initials displayed directly inside each toggle button.
  */
 @Composable
 fun DayOfWeekSelector(
@@ -47,46 +51,31 @@ fun DayOfWeekSelector(
     inactiveColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    val activeDotColor = MaterialTheme.colorScheme.onPrimary
+    val activeTextColor = MaterialTheme.colorScheme.onPrimary
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DayLabels.forEach { (dayInt, label) ->
-            val isSelected = dayInt in selectedDays
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+        DayOptions.forEach { day ->
+            val isSelected = day.dayOfWeek in selectedDays
+            Box(
                 modifier = Modifier
+                    .size(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { onToggleDay(dayInt) }
-                    .padding(horizontal = 3.dp, vertical = 4.dp),
+                    .background(if (isSelected) activeColor else inactiveColor)
+                    .semantics { contentDescription = day.fullName }
+                    .clickable { onToggleDay(day.dayOfWeek) },
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = label,
+                    text = day.shortLabel,
                     style = TextStyle(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     ),
-                    color = if (isSelected) activeColor else labelColor,
+                    color = if (isSelected) activeTextColor else labelColor,
                 )
-                Spacer(Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) activeColor else inactiveColor),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(activeDotColor),
-                        )
-                    }
-                }
             }
         }
     }

@@ -6,7 +6,7 @@ FocusBro is an offline Android focus timer. Choose which apps stay available, st
 
 ## Android release
 
-[Signed FocusBro 1.2.1 app bundle](release/FocusBro-1.2.1-release.aab) · [Release details](release/README.md) · [Privacy policy](PRIVACY_POLICY.md)
+[Signed FocusBro 1.2.2 app bundle](release/FocusBro-1.2.2-release.aab) · [Release details](release/README.md) · [Privacy policy](PRIVACY_POLICY.md)
 
 Package: com.focusbro.myapp. Minimum Android 8 (API 26). Target Android 16 (API 36).
 

@@ -1,1 +1,1 @@
-afcf642da6d8a7413895884ac2478119d8837ad9c5d7c7321de069c12e3d2077  FocusBro-1.2.1-release.aab
+bf3181ef53b14a4d55ee06cfe17f798faeaa8abca8370e1a2e45a305c2941542  FocusBro-1.2.2-release.aab

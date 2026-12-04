@@ -35,6 +35,15 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="upi" />
         </intent>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
         <package android:name="com.google.android.calendar" />
         <package android:name="com.android.calendar" />
         <package android:name="com.google.android.apps.nbu.paisa.user" />
