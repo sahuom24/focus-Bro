@@ -2,7 +2,11 @@
 
 **FocusBro** (`com.focusbro.myapp`) is an offline-first Android focus timer built with Kotlin and Jetpack Compose. Pick which essential apps stay within reach, start a focus session, or automate recurring routines — with **zero internet permission**, **zero trackers**, and **on-device storage only**.
 
-![FocusBro home screen](release/screenshots/Home.png)
+![FocusBro home screen](release/screenshots/Home.jpg)
+
+| Home | Essential Apps | Schedule | Active Focus | Settings |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Home](release/screenshots/Home.jpg) | ![Apps](release/screenshots/Apps.jpg) | ![Schedule](release/screenshots/Schedule.jpg) | ![Focus](release/screenshots/Focus.jpg) | ![Settings](release/screenshots/Settings.jpg) |
 
 ## Key Capabilities
 - **Custom Focus Sessions (`Home`):** Set 5 min – 16 h durations, switch app bags on the fly, and optionally silence interruptions (Do Not Disturb, restored automatically when the session ends).
