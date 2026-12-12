@@ -1,11 +1,13 @@
 package dev.breakmode.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,14 +21,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -42,46 +50,52 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.breakmode.apps.LaunchableApp
 import dev.breakmode.session.AppBucket
 import dev.breakmode.session.BreakRecord
 import dev.breakmode.session.BreakSettings
 import dev.breakmode.session.FocusSchedule
 import dev.breakmode.session.Wallpaper
 import dev.breakmode.ui.components.RoutinesBlockItView
+import java.time.LocalDate
 import kotlin.math.roundToInt
 
 enum class AppTab(val title: String) {
     TIMER("Home"),
     BUCKETS("Apps"),
     SCHEDULE("Schedule"),
-    ANALYSIS("Settings"),
+    SETTINGS("Settings"),
 }
 
 @Composable
 fun SetupScreen(
     settings: BreakSettings,
     history: List<BreakRecord>,
+    apps: List<LaunchableApp> = emptyList(),
     dndAccess: Boolean,
     accessibilityAccess: Boolean,
     notificationsEnabled: Boolean,
-    allowedLabels: List<String>,
     justFinishedMinutes: Int?,
     onDismissFinished: () -> Unit,
     onStart: () -> Unit,
     onMinutes: (Int) -> Unit,
-    onOpenPicker: () -> Unit,
     onOpenBucketPicker: (String) -> Unit,
     onSelectBucket: (String?) -> Unit,
     onRenameBucket: (String, String) -> Unit,
@@ -92,6 +106,7 @@ fun SetupScreen(
     onPauseInterruptions: (Boolean) -> Unit,
     onRequireUnlock: (Boolean) -> Unit,
     onWallpaper: (Wallpaper) -> Unit,
+    onClearHistory: () -> Unit = {},
     onRequestDndAccess: () -> Unit,
     onRequestAccessibilityAccess: () -> Unit,
     onOpenAccessibilityDisclosure: () -> Unit = {},
@@ -99,7 +114,7 @@ fun SetupScreen(
     onOpenNotificationSettings: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    var selectedTab by remember { mutableStateOf(AppTab.TIMER) }
+    var selectedTab by rememberSaveable { mutableStateOf(AppTab.TIMER) }
     var renameBucketTarget by remember { mutableStateOf<AppBucket?>(null) }
     var renameText by remember { mutableStateOf("") }
     var showSelectBucketPrompt by remember { mutableStateOf(false) }
@@ -120,10 +135,7 @@ fun SetupScreen(
             .studioBackdrop()
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            // Main content depending on active tab
+        Column(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -132,8 +144,12 @@ fun SetupScreen(
                 when (selectedTab) {
                     AppTab.TIMER -> MainTimerTab(
                         settings = settings,
+                        apps = apps,
+                        justFinishedMinutes = justFinishedMinutes,
+                        onDismissFinished = onDismissFinished,
                         onMinutes = onMinutes,
                         onSelectBucket = onSelectBucket,
+                        onEditBucket = onOpenBucketPicker,
                         onOpenCustom = {
                             customMinutesInput = settings.minutes.toString()
                             showCustomMinutesDialog = true
@@ -143,6 +159,7 @@ fun SetupScreen(
 
                     AppTab.BUCKETS -> BucketsPageTab(
                         buckets = settings.buckets,
+                        apps = apps,
                         selectedBucketId = settings.selectedBucketId,
                         onSelectBucket = onSelectBucket,
                         onOpenBucketPicker = onOpenBucketPicker,
@@ -155,16 +172,20 @@ fun SetupScreen(
                     AppTab.SCHEDULE -> RoutinesBlockItView(
                         schedules = settings.schedules,
                         buckets = settings.buckets,
+                        onAddSchedule = onAddSchedule,
                         onUpdateSchedule = onUpdateSchedule,
+                        onDeleteSchedule = onDeleteSchedule,
                         onToggleSchedule = onToggleSchedule,
                     )
 
-                    AppTab.ANALYSIS -> AnalysisPageTab(
+                    AppTab.SETTINGS -> SettingsPageTab(
                         history = history,
                         settings = settings,
                         dndAccess = dndAccess,
                         accessibilityAccess = accessibilityAccess,
                         notificationsEnabled = notificationsEnabled,
+                        onWallpaper = onWallpaper,
+                        onClearHistory = onClearHistory,
                         onPauseInterruptions = onPauseInterruptions,
                         onRequireUnlock = onRequireUnlock,
                         onRequestDndAccess = onRequestDndAccess,
@@ -176,20 +197,23 @@ fun SetupScreen(
                 }
             }
 
-            // Bottom Navigation Bar with 4 tabs
+            // Floating liquid-glass bottom navigation bar
             NavigationBar(
                 containerColor = Color.Transparent,
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets(0, 0, 0, 0),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().glass(32.dp),
+                modifier = Modifier
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .fillMaxWidth()
+                    .glass(32.dp),
             ) {
                 NavigationBarItem(
                     selected = selectedTab == AppTab.TIMER,
                     onClick = { selectedTab = AppTab.TIMER },
-                    icon = { Icon(AppIcons.Timer, contentDescription = "Timer") },
+                    icon = { Icon(AppIcons.Timer, contentDescription = "Home") },
                     label = { Text("Home") },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.2f),
+                        indicatorColor = colors.primary.copy(alpha = 0.18f),
                         selectedIconColor = colors.primary,
                         selectedTextColor = colors.primary,
                     ),
@@ -197,10 +221,10 @@ fun SetupScreen(
                 NavigationBarItem(
                     selected = selectedTab == AppTab.BUCKETS,
                     onClick = { selectedTab = AppTab.BUCKETS },
-                    icon = { Icon(AppIcons.Buckets, contentDescription = "Bags") },
+                    icon = { Icon(AppIcons.Buckets, contentDescription = "Apps") },
                     label = { Text("Apps") },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.2f),
+                        indicatorColor = colors.primary.copy(alpha = 0.18f),
                         selectedIconColor = colors.primary,
                         selectedTextColor = colors.primary,
                     ),
@@ -208,21 +232,21 @@ fun SetupScreen(
                 NavigationBarItem(
                     selected = selectedTab == AppTab.SCHEDULE,
                     onClick = { selectedTab = AppTab.SCHEDULE },
-                    icon = { Icon(AppIcons.Schedule, contentDescription = "Routines") },
+                    icon = { Icon(AppIcons.Schedule, contentDescription = "Schedule") },
                     label = { Text("Schedule") },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.2f),
+                        indicatorColor = colors.primary.copy(alpha = 0.18f),
                         selectedIconColor = colors.primary,
                         selectedTextColor = colors.primary,
                     ),
                 )
                 NavigationBarItem(
-                    selected = selectedTab == AppTab.ANALYSIS,
-                    onClick = { selectedTab = AppTab.ANALYSIS },
-                    icon = { Icon(AppIcons.Analysis, contentDescription = "Analysis") },
+                    selected = selectedTab == AppTab.SETTINGS,
+                    onClick = { selectedTab = AppTab.SETTINGS },
+                    icon = { Icon(AppIcons.Settings, contentDescription = "Settings") },
                     label = { Text("Settings") },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.2f),
+                        indicatorColor = colors.primary.copy(alpha = 0.18f),
                         selectedIconColor = colors.primary,
                         selectedTextColor = colors.primary,
                     ),
@@ -231,7 +255,6 @@ fun SetupScreen(
         }
     }
 
-    // Select Bucket Prompt Dialog (if starting without bucket selected)
     if (showSelectBucketPrompt) {
         AlertDialog(
             onDismissRequest = { showSelectBucketPrompt = false },
@@ -239,7 +262,7 @@ fun SetupScreen(
             text = {
                 Column {
                     Text(
-                        text = "Select which bag of apps you need for this focus period. Phone and Messages are permanently available.",
+                        text = "Pick which bag of apps stays available during this session.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
@@ -275,7 +298,6 @@ fun SetupScreen(
         )
     }
 
-    // Rename Bucket Dialog
     renameBucketTarget?.let { bucket ->
         AlertDialog(
             onDismissRequest = { renameBucketTarget = null },
@@ -283,7 +305,7 @@ fun SetupScreen(
             text = {
                 OutlinedTextField(
                     value = renameText,
-                    onValueChange = { renameText = it },
+                    onValueChange = { renameText = it.take(32) },
                     label = { Text("Bag name") },
                     singleLine = true,
                 )
@@ -304,15 +326,17 @@ fun SetupScreen(
         )
     }
 
-    // Exact entry complements the drag control.
     if (showCustomMinutesDialog) {
+        val parsed = customMinutesInput.toIntOrNull()
+        val validMinutes = parsed?.takeIf { it in 5..BreakSettings.MAX_DURATION_MINUTES }
+        val isValid = validMinutes != null
         AlertDialog(
             onDismissRequest = { showCustomMinutesDialog = false },
-            title = { Text("Custom Focus Duration") },
+            title = { Text("Custom Duration") },
             text = {
                 Column {
                     Text(
-                        text = "Enter desired duration in minutes (5 min to 16 hours):",
+                        text = "Enter 5 to ${BreakSettings.MAX_DURATION_MINUTES} minutes (up to 16 h):",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -320,31 +344,37 @@ fun SetupScreen(
                     OutlinedTextField(
                         value = customMinutesInput,
                         onValueChange = {
-                            if (it.isEmpty() || it.all { char -> char.isDigit() }) {
+                            if (it.isEmpty() || (it.length <= 4 && it.all { char -> char.isDigit() })) {
                                 customMinutesInput = it
                             }
                         },
                         label = { Text("Minutes") },
+                        isError = customMinutesInput.isNotEmpty() && !isValid,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    val parsed = customMinutesInput.toIntOrNull() ?: 0
-                    if (parsed > 0) {
+                    if (validMinutes != null) {
                         Text(
-                            text = "Equals: ${formatMinutes(parsed)}",
+                            text = "Equals ${formatMinutes(validMinutes)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.primary,
+                        )
+                    } else if (customMinutesInput.isNotEmpty()) {
+                        Text(
+                            text = "Must be between 5 min and 16 h (960 min)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.error,
                         )
                     }
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = isValid,
                     onClick = {
-                        val parsed = customMinutesInput.toIntOrNull()
-                        if (parsed != null && parsed > 0) {
-                            onMinutes(parsed.coerceIn(5, BreakSettings.MAX_DURATION_MINUTES))
+                        if (validMinutes != null) {
+                            onMinutes(validMinutes)
                         }
                         showCustomMinutesDialog = false
                     },
@@ -357,116 +387,375 @@ fun SetupScreen(
     }
 }
 
-// ---------------------------------------------------------------- TAB 1: TIMER
+// ---------------------------------------------------------------- TAB 1: HOME
 @Composable
 private fun MainTimerTab(
     settings: BreakSettings,
+    apps: List<LaunchableApp>,
+    justFinishedMinutes: Int?,
+    onDismissFinished: () -> Unit,
     onMinutes: (Int) -> Unit,
     onSelectBucket: (String?) -> Unit,
+    onEditBucket: (String) -> Unit,
     onOpenCustom: () -> Unit,
     onStart: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val activeBucket = settings.buckets.firstOrNull { it.id == settings.selectedBucketId }
+    val wallpaperStyle = settings.wallpaper.style()
+    var duration by remember(settings.minutes) { mutableIntStateOf(settings.minutes) }
+
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Spacer(Modifier.height(8.dp))
-        Text("FOCUSBRO", color = colors.primary, letterSpacing = 3.sp,
-            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        Text("Focus session", style = MaterialTheme.typography.displaySmall,
-            fontWeight = FontWeight.Medium, letterSpacing = (-1.6).sp)
-        Column(Modifier.fillMaxWidth().glass(32.dp, active = true)) {
-            Box(Modifier.fillMaxWidth().height(156.dp), contentAlignment = Alignment.Center) {
-                BucketEmblem(activeBucket?.id, Modifier.size(156.dp))
-            }
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Duration", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
-                var duration by remember(settings.minutes) { mutableIntStateOf(settings.minutes) }
-                Text(formatMinutes(duration), color = colors.onSurface,
-                    style = MaterialTheme.typography.headlineLarge)
-                Slider(
-                    value = duration.toFloat(),
-                    onValueChange = { duration = it.roundToInt() },
-                    onValueChangeFinished = { onMinutes(duration) },
-                    valueRange = 5f..BreakSettings.MAX_DURATION_MINUTES.toFloat(),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Focus duration in minutes" },
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(
+                    text = "FOCUSBRO",
+                    color = colors.primary,
+                    letterSpacing = 3.sp,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("5 min")
-                    TextButton(onClick = onOpenCustom) { Text("Exact time") }
-                    Text("16 h")
+                Text(
+                    text = "Focus session",
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = (-1.4).sp,
+                )
+            }
+            if (activeBucket != null) {
+                BucketEmblem(activeBucket.id, Modifier.size(44.dp))
+            }
+        }
+
+        if (justFinishedMinutes != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glass(18.dp, active = true, accent = wallpaperStyle.accent)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Session complete",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = wallpaperStyle.accent,
+                    )
+                    Text(
+                        text = "${formatMinutes(justFinishedMinutes)} unplugged.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = onDismissFinished, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss summary",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Your essentials", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                Text("Apps you can still use while focusing", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+
+        // Hero duration glass card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glass(28.dp, active = true)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = "DURATION",
+                        color = colors.onSurfaceVariant,
+                        letterSpacing = 1.4.sp,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = formatMinutes(duration),
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.surfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenCustom),
+                ) {
+                    Text(
+                        text = "Custom",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
             }
-            Text(activeBucket?.name ?: "Choose", color = colors.primary, fontWeight = FontWeight.SemiBold)
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            settings.buckets.forEach { bucket ->
-                FilterChip(selected = bucket.id == settings.selectedBucketId, onClick = { onSelectBucket(bucket.id) }, label = { Text(bucket.name) }, shape = RoundedCornerShape(50))
+
+            Slider(
+                value = duration.toFloat(),
+                onValueChange = { duration = it.roundToInt() },
+                onValueChangeFinished = { onMinutes(duration) },
+                valueRange = 5f..BreakSettings.MAX_DURATION_MINUTES.toFloat(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Focus duration in minutes" },
+            )
+
+            // Quick duration presets
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(15 to "15m", 25 to "25m", 45 to "45m", 60 to "1h", 120 to "2h")
+                    .forEach { (preset, label) ->
+                        FilterChip(
+                            selected = duration == preset,
+                            onClick = {
+                                duration = preset
+                                onMinutes(preset)
+                            },
+                            label = { Text(label) },
+                            shape = RoundedCornerShape(50),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.primary.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.primary,
+                            ),
+                        )
+                    }
             }
         }
-        Button(onClick = onStart, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().height(58.dp)) {
-            Text("Start focusing  →", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+
+        // Essential apps bag selector
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Your essentials",
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (activeBucket != null) {
+                    TextButton(
+                        onClick = { onEditBucket(activeBucket.id) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("Edit apps")
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                settings.buckets.forEach { bucket ->
+                    FilterChip(
+                        selected = bucket.id == settings.selectedBucketId,
+                        onClick = { onSelectBucket(bucket.id) },
+                        label = { Text("${bucket.name} · ${bucket.appPackages.size}") },
+                        shape = RoundedCornerShape(50),
+                    )
+                }
+            }
+
+            if (activeBucket != null && activeBucket.appPackages.isNotEmpty()) {
+                val installedSet = remember(apps) { apps.map { it.packageName }.toSet() }
+                val previewPackages = remember(activeBucket.appPackages, installedSet) {
+                    activeBucket.appPackages.filter { installedSet.isEmpty() || it in installedSet }
+                }
+                if (previewPackages.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        previewPackages.forEach { pkg ->
+                            AppIcon(packageName = pkg, size = 28.dp)
+                        }
+                    }
+                }
+            }
         }
-        Text("Phone & Messages always available", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(12.dp))
+
+        Button(
+            onClick = onStart,
+            shape = RoundedCornerShape(28.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+        ) {
+            Text("Start focusing", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        }
+
+        Spacer(Modifier.height(10.dp))
     }
 }
 
+// ---------------------------------------------------------------- TAB 2: APPS
 @Composable
 private fun BucketsPageTab(
     buckets: List<AppBucket>,
+    apps: List<LaunchableApp>,
     selectedBucketId: String?,
     onSelectBucket: (String?) -> Unit,
     onOpenBucketPicker: (String) -> Unit,
     onStartRename: (AppBucket) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
         Spacer(Modifier.height(8.dp))
-        Text("Your essentials", style = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp))
-        Text("Choose the apps that stay available during focus. Phone and Messages stay available.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = "Essential apps",
+            style = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
+        )
+        Text(
+            text = "Phone & Messages stay reachable. Pick up to 6 apps per bag.",
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+
         buckets.forEach { bucket ->
             val selected = bucket.id == selectedBucketId
-            Column(Modifier.fillMaxWidth().glass(24.dp, selected)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BucketEmblem(bucket.id, Modifier.size(64.dp))
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(bucket.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-                            Text("${bucket.appPackages.size} of ${AppBucket.MAX_APPS_PER_BUCKET} apps", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        }
-                        TextButton(onClick = { onStartRename(bucket) }) { Text("Rename") }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glass(24.dp, active = selected)
+                    .clickable { onSelectBucket(bucket.id) }
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BucketEmblem(bucket.id, Modifier.size(46.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = bucket.name,
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "${bucket.appPackages.size} / ${AppBucket.MAX_APPS_PER_BUCKET} apps",
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onOpenBucketPicker(bucket.id) }, shape = RoundedCornerShape(14.dp)) { Text("Choose apps") }
-                        TextButton(onClick = { onSelectBucket(bucket.id) }) { Text(if (selected) "Selected ✓" else "Use this") }
+                    if (selected) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = colors.primary.copy(alpha = 0.18f),
+                        ) {
+                            Text(
+                                text = "Active",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    TextButton(onClick = { onStartRename(bucket) }) { Text("Rename") }
+                }
+
+                if (bucket.appPackages.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        bucket.appPackages.forEach { pkg ->
+                            Row(
+                                modifier = Modifier
+                                    .glass(12.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                AppIcon(pkg, 22.dp)
+                                Text(
+                                    text = appLabels[pkg] ?: pkg.substringAfterLast('.'),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onOpenBucketPicker(bucket.id) },
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Choose apps")
+                    }
+                    if (!selected) {
+                        TextButton(onClick = { onSelectBucket(bucket.id) }) {
+                            Text("Set active")
+                        }
                     }
                 }
             }
         }
-        Text("Phone and Messages remain available during a session.", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(12.dp))
     }
 }
 
-// ------------------------------------------------------------- TAB 4: ANALYSIS
+// ------------------------------------------------------------ TAB 4: SETTINGS
 @Composable
-private fun AnalysisPageTab(
+private fun SettingsPageTab(
     history: List<BreakRecord>,
     settings: BreakSettings,
     dndAccess: Boolean,
     accessibilityAccess: Boolean,
     notificationsEnabled: Boolean,
+    onWallpaper: (Wallpaper) -> Unit,
+    onClearHistory: () -> Unit,
     onPauseInterruptions: (Boolean) -> Unit,
     onRequireUnlock: (Boolean) -> Unit,
     onRequestDndAccess: () -> Unit,
@@ -481,27 +770,51 @@ private fun AnalysisPageTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(horizontal = 24.dp),
     ) {
+        Spacer(Modifier.height(8.dp))
         Text(
             text = "Settings",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
         )
         Text(
-            text = "Session controls and privacy",
-            style = MaterialTheme.typography.bodySmall,
+            text = "Focus look, protection & privacy",
+            style = MaterialTheme.typography.bodyMedium,
             color = colors.onSurfaceVariant,
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(20.dp))
 
         if (history.isNotEmpty()) {
-            StatsCard(history)
+            StatsCard(history = history, onClearHistory = onClearHistory)
             Spacer(Modifier.height(20.dp))
         }
 
-        // Settings section
+        // Focus Screen Wallpaper Picker
+        Text(
+            text = "FOCUS SCREEN LOOK",
+            style = MaterialTheme.typography.labelSmall,
+            letterSpacing = 1.4.sp,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Wallpaper.entries.forEach { wallpaper ->
+                WallpaperPreviewCard(
+                    wallpaper = wallpaper,
+                    selected = settings.wallpaper == wallpaper,
+                    onClick = { onWallpaper(wallpaper) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
+
         Text(
             text = "FOCUS PROTECTION",
             style = MaterialTheme.typography.labelSmall,
@@ -509,47 +822,40 @@ private fun AnalysisPageTab(
             color = colors.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().glass(20.dp),
-        ) {
-            Column {
-                SettingRow(
-                    title = "Silence interruptions",
-                    subtitle = when {
-                        !settings.pauseInterruptions -> "Notifications stay on unless you turn them off yourself."
-                        dndAccess -> "Do Not Disturb is used only if currently off, and restored afterwards."
-                        else -> "Do Not Disturb access not granted. Tap to allow."
-                    },
-                    subtitleIsWarning = settings.pauseInterruptions && !dndAccess,
-                    checked = settings.pauseInterruptions,
-                    onCheckedChange = onPauseInterruptions,
-                    onClick = if (!dndAccess) onRequestDndAccess else null,
-                )
-                SettingRow(
-                    title = "App restriction (Accessibility)",
-                    subtitle = when {
-                        accessibilityAccess -> "Active: detects unselected apps during focus. Settings & uninstall stay open."
-                        else -> "AccessibilityService API permission needed to restrict apps. Tap to review disclosure."
-                    },
-                    subtitleIsWarning = !accessibilityAccess,
-                    checked = accessibilityAccess,
-                    onCheckedChange = { onRequestAccessibilityAccess() },
-                    onClick = onRequestAccessibilityAccess,
-                )
-                SettingRow(
-                    title = "Require unlock to end",
-                    subtitle = "Device PIN, pattern, or biometric check required before ending early.",
-                    checked = settings.requireUnlockToEnd,
-                    onCheckedChange = onRequireUnlock,
-                )
-            }
+        Column(modifier = Modifier.fillMaxWidth().glass(22.dp)) {
+            SettingRow(
+                title = "Silence interruptions",
+                subtitle = when {
+                    !settings.pauseInterruptions -> "Off — notifications arrive normally."
+                    dndAccess -> "Pauses Do Not Disturb during focus and restores it after."
+                    else -> "Permission needed. Tap to allow Do Not Disturb access."
+                },
+                subtitleIsWarning = settings.pauseInterruptions && !dndAccess,
+                checked = settings.pauseInterruptions,
+                onCheckedChange = onPauseInterruptions,
+                onRowClick = if (!dndAccess) onRequestDndAccess else null,
+            )
+            SettingRow(
+                title = "App restriction (Accessibility)",
+                subtitle = when {
+                    accessibilityAccess -> "Active — detects unselected apps while Settings stays open."
+                    else -> "Optional — tap to review Accessibility disclosure."
+                },
+                subtitleIsWarning = !accessibilityAccess,
+                checked = accessibilityAccess,
+                onCheckedChange = { onRequestAccessibilityAccess() },
+                onRowClick = onRequestAccessibilityAccess,
+            )
+            SettingRow(
+                title = "Require unlock to end",
+                subtitle = "Confirm device PIN, pattern, or biometric before ending early.",
+                checked = settings.requireUnlockToEnd,
+                onCheckedChange = onRequireUnlock,
+            )
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(22.dp))
 
-        // Privacy & Security section
         Text(
             text = "PRIVACY & SECURITY",
             style = MaterialTheme.typography.labelSmall,
@@ -557,155 +863,268 @@ private fun AnalysisPageTab(
             color = colors.onSurfaceVariant,
         )
         Spacer(Modifier.height(10.dp))
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().glass(20.dp),
-        ) {
-            Column {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Text(text = "On-device storage", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "No INTERNET permission, no trackers, and no cloud backups. All focus data stays private on your device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
+        Column(modifier = Modifier.fillMaxWidth().glass(22.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+                Text(text = "On-device only", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "No INTERNET permission, no trackers, and no cloud backups.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenAccessibilityDisclosure)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                Text(text = "AccessibilityService API Disclosure", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Review how foreground app detection works.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.primary,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenPrivacyPolicy)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                Text(text = "Privacy Policy", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "Read the full FocusBro privacy policy",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.primary,
+                )
+            }
+            if (!notificationsEnabled) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenAccessibilityDisclosure)
+                        .clickable(onClick = onOpenNotificationSettings)
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) {
-                    Text(text = "AccessibilityService API Disclosure", style = MaterialTheme.typography.titleSmall)
+                    Text(text = "Notifications Disabled", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "Review how foreground app detection works and what data is never collected.",
+                        text = "Tap to allow break countdown notifications in settings.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.primary,
+                        color = colors.secondary,
                     )
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenPrivacyPolicy)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                ) {
-                    Text(text = "Privacy Policy", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Read the full FocusBro privacy policy",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.primary,
-                    )
-                }
-                if (!notificationsEnabled) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenNotificationSettings)
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                    ) {
-                        Text(text = "Notifications Disabled", style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Tap to allow break countdown notifications in system settings.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.secondary,
-                        )
-                    }
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun WallpaperPreviewCard(
+    wallpaper: Wallpaper,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val style = wallpaper.style()
+    val colors = MaterialTheme.colorScheme
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(96.dp)
+            .glass(20.dp, active = selected, accent = style.accent)
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 76.dp, height = 76.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .wallpaperBackdrop(wallpaper),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(34.dp)) {
+                val stroke = 3.dp.toPx()
+                val inset = stroke / 2f
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(
+                    color = style.ringTrack,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = style.accent,
+                    startAngle = -90f,
+                    sweepAngle = 250f,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(style.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = "Selected",
+                        tint = Color(0xFF0A0C10),
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            text = wallpaper.title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) style.accent else colors.onSurface,
+            maxLines = 1,
+        )
     }
 }
 
 // ------------------------------------------------------------- SHARED HELPERS
 @Composable
-private fun StatsCard(history: List<BreakRecord>) {
+private fun StatsCard(history: List<BreakRecord>, onClearHistory: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val lastSeven = remember(history) { lastSevenDays(history) }
-    val todayMin = remember(history) { todayMinutes(history) }
+    val today = LocalDate.now()
+    val lastSeven = remember(history, today) { lastSevenDays(history) }
+    val todayMin = remember(history, today) { todayMinutes(history) }
     val maxDay = (lastSeven.maxOrNull() ?: 0).coerceAtLeast(60)
+    var showClearConfirm by remember { mutableStateOf(false) }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = colors.surface),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glass(22.dp)
+            .padding(18.dp),
     ) {
-        Column(Modifier.padding(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "TODAY",
-                        style = MaterialTheme.typography.labelSmall,
-                        letterSpacing = 1.4.sp,
-                        color = colors.onSurfaceVariant,
-                    )
-                    Text(
-                        text = formatMinutes(todayMin),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primary,
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
                 Text(
-                    text = "${history.size} total sessions",
+                    text = "TODAY",
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 1.4.sp,
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    text = formatMinutes(todayMin),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "${history.size} sessions",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            // 7-day Bar chart
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(90.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                val dayLabels = listOf("6d ago", "5d", "4d", "3d", "2d", "Yest", "Today")
-                lastSeven.forEachIndexed { i, mins ->
-                    val fraction = (mins.toFloat() / maxDay).coerceIn(0.06f, 1f)
-                    val isToday = i == 6
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (mins > 0) {
-                            Text(
-                                text = "${mins}m",
-                                style = TextStyle(fontSize = 11.sp),
-                                color = if (isToday) colors.primary else colors.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .width(22.dp)
-                                .fillMaxHeight(fraction)
-                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                .background(
-                                    if (isToday) colors.primary else colors.surfaceVariant,
-                                ),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = dayLabels[i],
-                            style = TextStyle(fontSize = 11.sp),
-                            color = if (isToday) colors.onBackground else colors.onSurfaceVariant,
-                        )
-                    }
+                TextButton(
+                    onClick = { showClearConfirm = true },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                ) {
+                    Text("Clear", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
+
+        Spacer(Modifier.height(14.dp))
+
+        // 7-day Bar chart (bars grow inside a weighted Box so day labels never clip)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            val dayLabels = listOf("6d", "5d", "4d", "3d", "2d", "Yest", "Today")
+            lastSeven.forEachIndexed { i, mins ->
+                val fraction = (mins.toFloat() / maxDay).coerceIn(0.08f, 1f)
+                val isToday = i == 6
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom,
+                        ) {
+                            if (mins > 0) {
+                                Text(
+                                    text = "${mins}m",
+                                    style = TextStyle(fontSize = 10.sp),
+                                    color = if (isToday) colors.primary else colors.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(20.dp)
+                                    .fillMaxHeight(fraction * 0.78f)
+                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                    .background(
+                                        if (isToday) colors.primary else colors.surfaceVariant,
+                                    ),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = dayLabels[i],
+                        style = TextStyle(fontSize = 11.sp),
+                        color = if (isToday) colors.onBackground else colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text("Clear focus history?") },
+            text = { Text("This removes your saved session history from this device.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirm = false
+                        onClearHistory()
+                    },
+                ) { Text("Clear", color = colors.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
@@ -716,19 +1135,22 @@ private fun SettingRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     subtitleIsWarning: Boolean = false,
-    onClick: (() -> Unit)? = null,
+    onRowClick: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    val rowModifier = if (onRowClick != null) {
+        Modifier.clickable(onClick = onRowClick)
+    } else {
+        Modifier.toggleable(
+            value = checked,
+            role = Role.Switch,
+            onValueChange = onCheckedChange,
+        )
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(onClick = onClick)
-                } else {
-                    Modifier
-                },
-            )
+            .then(rowModifier)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

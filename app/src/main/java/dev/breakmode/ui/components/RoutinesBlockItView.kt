@@ -111,7 +111,8 @@ internal object ScheduleFormatting {
     }
 
     fun computeDurationMinutes(startMinutes: Int, endMinutes: Int): Int {
-        return ((endMinutes - startMinutes + 1440) % 1440).coerceAtLeast(5)
+        return ((endMinutes - startMinutes + 1440) % 1440)
+            .coerceIn(5, dev.breakmode.session.BreakSettings.MAX_DURATION_MINUTES)
     }
 
     fun formatClockTime(hour: Int, minute: Int, is24Hour: Boolean): String {
@@ -149,7 +150,9 @@ internal object ScheduleFormatting {
 fun RoutinesBlockItView(
     schedules: List<FocusSchedule>,
     buckets: List<AppBucket>,
+    onAddSchedule: (FocusSchedule) -> Unit,
     onUpdateSchedule: (FocusSchedule) -> Unit,
+    onDeleteSchedule: (String) -> Unit,
     onToggleSchedule: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -157,12 +160,10 @@ fun RoutinesBlockItView(
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val colors = MaterialTheme.colorScheme
 
-    val activeSchedules = remember(schedules) {
-        if (schedules.isNotEmpty()) schedules else FocusSchedule.defaultRoutines()
-    }
-    val enabledCount = activeSchedules.count { it.enabled }
+    val enabledCount = schedules.count { it.enabled }
 
     var editingSchedule by remember { mutableStateOf<FocusSchedule?>(null) }
+    var isCreatingNew by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -172,25 +173,62 @@ fun RoutinesBlockItView(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Schedule",
-            style = TextStyle(
-                fontSize = 32.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-1).sp,
-            ),
-        )
-        Text(
-            text = if (enabledCount == 0) {
-                "Auto-start focus mode on a daily routine. Tap any card to edit."
-            } else {
-                "$enabledCount routine${if (enabledCount == 1) "" else "s"} active. Tap any card to adjust."
-            },
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Schedule",
+                    style = TextStyle(
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-1).sp,
+                    ),
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (enabledCount == 0) {
+                        "Tap any routine to adjust"
+                    } else {
+                        "$enabledCount routine${if (enabledCount == 1) "" else "s"} active"
+                    },
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (schedules.size < FocusSchedule.MAX_ROUTINES) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .glass(14.dp, active = true)
+                        .clickable {
+                            isCreatingNew = true
+                            editingSchedule = FocusSchedule(
+                                name = "Focus Routine",
+                                startHour = 10,
+                                startMinute = 0,
+                                durationMinutes = 60,
+                                daysOfWeek = ScheduleFormatting.WEEKDAYS,
+                                bucketId = buckets.firstOrNull()?.id ?: "default",
+                                enabled = true,
+                            )
+                        },
+                ) {
+                    Text(
+                        text = "+ Add",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
 
-        activeSchedules.forEach { schedule ->
+        schedules.forEach { schedule ->
             val endInfo = ScheduleFormatting.computeEndTime(
                 schedule.startHour,
                 schedule.startMinute,
@@ -306,11 +344,6 @@ fun RoutinesBlockItView(
             }
         }
 
-        Text(
-            text = "Phone, Messages, UPI, and your chosen bag apps remain available when a routine starts.",
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
         Spacer(Modifier.height(12.dp))
     }
 
@@ -318,7 +351,10 @@ fun RoutinesBlockItView(
     if (target != null) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
-            onDismissRequest = { editingSchedule = null },
+            onDismissRequest = {
+                editingSchedule = null
+                isCreatingNew = false
+            },
             sheetState = sheetState,
             containerColor = Color(0xFF131B26),
             contentColor = colors.onSurface,
@@ -327,10 +363,25 @@ fun RoutinesBlockItView(
                 initialSchedule = target,
                 buckets = buckets,
                 is24Hour = is24Hour,
-                onDismiss = { editingSchedule = null },
-                onSave = { updated ->
-                    onUpdateSchedule(updated)
+                isNew = isCreatingNew,
+                canDelete = !isCreatingNew && schedules.size > 1,
+                onDismiss = {
                     editingSchedule = null
+                    isCreatingNew = false
+                },
+                onDelete = {
+                    onDeleteSchedule(target.id)
+                    editingSchedule = null
+                    isCreatingNew = false
+                },
+                onSave = { updated ->
+                    if (isCreatingNew) {
+                        onAddSchedule(updated)
+                    } else {
+                        onUpdateSchedule(updated)
+                    }
+                    editingSchedule = null
+                    isCreatingNew = false
                 },
             )
         }
@@ -342,7 +393,10 @@ private fun RoutineEditorSheetContent(
     initialSchedule: FocusSchedule,
     buckets: List<AppBucket>,
     is24Hour: Boolean,
+    isNew: Boolean,
+    canDelete: Boolean,
     onDismiss: () -> Unit,
+    onDelete: () -> Unit,
     onSave: (FocusSchedule) -> Unit,
 ) {
     val context = LocalContext.current
@@ -376,7 +430,7 @@ private fun RoutineEditorSheetContent(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Edit routine",
+                    text = if (isNew) "New routine" else "Edit routine",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -583,8 +637,14 @@ private fun RoutineEditorSheetContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+            if (canDelete) {
+                TextButton(onClick = onDelete) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            } else {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
             }
             Button(
                 onClick = {

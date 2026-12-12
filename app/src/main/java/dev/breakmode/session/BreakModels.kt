@@ -2,16 +2,17 @@ package dev.breakmode.session
 
 import java.util.UUID
 
-/** Background used while a break is running. Purely cosmetic, stored locally. */
+/** Background and accent style used on the active focus screen. Purely cosmetic, stored locally. */
 enum class Wallpaper(val title: String) {
-    AMOLED("Amoled"),
+    AMOLED("Pure Black"),
+    NIGHT("Midnight"),
     DUSK("Dusk"),
     FOREST("Forest"),
-    NIGHT("Night"),
+    AURORA("Aurora"),
 }
 
 /**
- * An app bucket holding up to 5 allowed apps for a specific focus mode.
+ * An app bucket holding up to 6 allowed apps for a specific focus mode.
  */
 data class AppBucket(
     val id: String = UUID.randomUUID().toString(),
@@ -38,7 +39,7 @@ data class FocusSchedule(
     val enabled: Boolean = true,
 ) {
     companion object {
-        const val MAX_ROUTINES = 3
+        const val MAX_ROUTINES = 6
         fun defaultRoutines(): List<FocusSchedule> = listOf(
             FocusSchedule(
                 id = "routine_1",
@@ -79,9 +80,9 @@ data class BreakSettings(
     val minutes: Int = 30,
     /** Packages kept available during a break. Empty means "nothing but the break screen". */
     val allowedPackages: Set<String> = emptySet(),
-    val pauseInterruptions: Boolean = true,
+    val pauseInterruptions: Boolean = false,
     val requireUnlockToEnd: Boolean = false,
-    val wallpaper: Wallpaper = Wallpaper.AMOLED,
+    val wallpaper: Wallpaper = Wallpaper.NIGHT,
     val buckets: List<AppBucket> = defaultBuckets(),
     val selectedBucketId: String? = "default",
     val schedules: List<FocusSchedule> = FocusSchedule.defaultRoutines(),
@@ -116,7 +117,12 @@ data class ActiveBreak(
     val requireUnlockToEnd: Boolean,
     /** True when this app actually changed the interruption filter and must undo it later. */
     val interruptionsPaused: Boolean,
+    val extendsUsed: Int = 0,
 ) {
+    companion object {
+        const val MAX_EXTENDS = 4
+    }
+
     val totalMillis: Long get() = (endsAtMillis - startedAtMillis).coerceAtLeast(1L)
 
     fun remainingMillis(now: Long = System.currentTimeMillis()): Long =

@@ -41,8 +41,8 @@ class MainActivityStartTest {
     @Test
     fun coldStartShowsTheSetupScreen() {
         compose.onNodeWithText("FOCUSBRO").assertIsDisplayed()
-        compose.onNodeWithText("Phone & Messages always available").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Start focusing  →").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Your essentials").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Start focusing").performScrollTo().assertIsDisplayed()
     }
 
     @Test

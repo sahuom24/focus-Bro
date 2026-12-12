@@ -93,15 +93,14 @@ object DefaultCommunicationApps {
     }
 
     /**
-     * Resolves installed packages for the default bucket:
-     * Phone, Messages, Calendar, UPI, Google.
+     * Resolves installed essential packages for the initial Default bag:
+     * Phone, Messages, Calendar, and UPI (never auto-adding browsers/search).
      */
     fun resolveDefaultBucketPackages(context: Context): Set<String> = buildSet {
         getPhonePackage(context)?.let { add(it) }
         getMessagesPackage(context)?.let { add(it) }
         getCalendarPackage(context)?.let { add(it) }
         getUpiPackage(context)?.let { add(it) }
-        getGooglePackage(context)?.let { add(it) }
     }
 
     fun openPhone(context: Context) {

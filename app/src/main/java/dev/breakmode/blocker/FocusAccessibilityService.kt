@@ -78,7 +78,7 @@ internal object FocusBlockerPolicy {
         }
 
         // OEM Game Boosters / Game Mode overlays launch automatically alongside allowed games (e.g., Chess).
-        if (isGameBoosterOrHelper(packageName, className)) {
+        if (inAllowedAppFlow && isGameBoosterOrHelper(packageName, className)) {
             return WindowDecision(WindowAction.ALLOW, nextInAllowedAppFlow = inAllowedAppFlow)
         }
 
@@ -202,7 +202,7 @@ class FocusAccessibilityService : AccessibilityService() {
 
         if (active.isOver()) {
             inAllowedAppFlow = false
-            repository.syncWithClock()
+            repository.syncWithClock(allowAutoStartSchedule = false)
             return
         }
 
@@ -218,7 +218,7 @@ class FocusAccessibilityService : AccessibilityService() {
             allowedPackages = active.allowedPackages,
             inAllowedAppFlow = inAllowedAppFlow,
             isDialerOrSms = { isDialerOrInCall(packageName) || isDefaultMessagesApp(packageName) },
-            isUpiOrBanking = { isUpiOrBankingApp(packageName) },
+            isUpiOrBanking = { isUpiOrBankingApp(packageName, inAllowedAppFlow) },
             isInputMethod = { isInputMethod(packageName) },
             isSystemCamera = { isCameraPackage(packageName) },
             isHomeLauncher = { isLauncherPackage(packageName) },
@@ -326,8 +326,11 @@ class FocusAccessibilityService : AccessibilityService() {
             packageName == "com.samsung.android.messaging"
     }
 
-    private fun isUpiOrBankingApp(packageName: String): Boolean {
+    private fun isUpiOrBankingApp(packageName: String, inAllowedAppFlow: Boolean): Boolean {
         if (packageName in UPI_AND_BANKING_PACKAGES) return true
+        // Dynamic upi:// handlers (which can include messengers or shopping apps) are only
+        // permitted when launched from inside an already-allowed app flow.
+        if (!inAllowedAppFlow) return false
         return runCatching {
             val upiIntent = Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")).setPackage(packageName)
             packageManager.queryIntentActivities(upiIntent, 0).isNotEmpty()
@@ -405,8 +408,6 @@ class FocusAccessibilityService : AccessibilityService() {
             "in.org.npci.upiapp",                     // BHIM
             "com.dreamplug.androidapp",               // CRED
             "com.naviapp",                            // Navi
-            "in.amazon.mShop.android.shopping",       // Amazon Pay
-            "com.whatsapp",                           // WhatsApp Payments
             "com.freecharge.android",                 // FreeCharge
             "com.mobikwik_new",                       // MobiKwik
             "com.sbi.lotusintouch",                   // YONO SBI
@@ -423,7 +424,6 @@ class FocusAccessibilityService : AccessibilityService() {
             "com.indusind.mobilebanking",             // IndusMobile
             "com.fedmobile",                          // FedMobile
             "com.idfcfirstbank.optimus",              // IDFC FIRST
-            "com.myairtelapp",                        // Airtel Thanks
         )
 
         val PACKAGE_INSTALLER_PACKAGES = setOf(

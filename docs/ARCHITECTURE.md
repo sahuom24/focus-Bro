@@ -31,20 +31,20 @@ flowchart TD
 | Package | File | Responsibility |
 | --- | --- | --- |
 | `dev.breakmode.apps` | `AppCatalog.kt` | Queries user-facing `MAIN`/`LAUNCHER` apps via narrow `<queries>` intent visibility (`AppCatalog.load`) and resolves launch intents (`AppCatalog.launchIntent`). |
-| `dev.breakmode.apps` | `DefaultCommunicationApps.kt` | Resolves the device's default Phone dialer, SMS Messages app, Calendar, UPI handler, and Google Search/Chrome fallbacks. |
+| `dev.breakmode.apps` | `DefaultCommunicationApps.kt` | Resolves the device's default Phone dialer, SMS Messages app, Calendar, and UPI handler for the initial Default bag. |
 | `dev.breakmode.blocker` | `FocusAccessibilityService.kt` | Enforces active focus sessions on `TYPE_WINDOW_STATE_CHANGED` events using `FocusBlockerPolicy.decide(...)`, while keeping `canRetrieveWindowContent="false"`. |
 | `dev.breakmode.session` | `BreakModels.kt` | Core immutable models (`BreakSettings`, `AppBucket`, `FocusSchedule`, `ActiveBreak`, `BreakRecord`, `Wallpaper`). |
-| `dev.breakmode.session` | `BreakRepository.kt` | Thread-safe (`stateLock`) singleton backed by `break_mode_prefs` (`Context.MODE_PRIVATE`). Manages session start/end/extend, daily 1x emergency exit, and 60-entry local history. |
+| `dev.breakmode.session` | `BreakRepository.kt` | Thread-safe (`stateLock`) singleton backed by `break_mode_prefs` (`Context.MODE_PRIVATE`). Manages session start/end/extend (up to 4 extensions), daily 1x emergency exit, and 60-entry local history. |
 | `dev.breakmode.session` | `BreakAlarms.kt` | Inexact safety-net `AlarmManager` broadcast (`BreakAlarmReceiver`) to close expired breaks cleanly even if the process died. |
-| `dev.breakmode.session` | `FocusScheduleManager.kt` | Schedules the next upcoming enabled `FocusSchedule` alarm (`FocusScheduleReceiver`) and restores alarms/active sessions on reboot via `BootReceiver`. |
+| `dev.breakmode.session` | `FocusScheduleManager.kt` | Schedules the next upcoming enabled `FocusSchedule` alarm (`FocusScheduleReceiver`) and restores alarms/active sessions on reboot, clock/timezone changes, or exact-alarm grant via `BootReceiver`. |
 | `dev.breakmode.session` | `BreakNotifier.kt` | Posts two status-only notifications (`break_in_progress` countdown and `break_complete`), never embedding app usage details. |
 | `dev.breakmode.session` | `Interruptions.kt` | Reversible Do Not Disturb helper (`NotificationManager.setInterruptionFilter`), modifying DND only when granted access and only if DND was previously `INTERRUPTION_FILTER_ALL`. |
-| `dev.breakmode.ui` | `MainActivity.kt` | Single `ComponentActivity` (`singleTop`), manages runtime permissions, non-dismissible `AccessibilityService` prominent disclosure dialog (`Agree & Continue` / `Decline`), streak-break early-exit confirmation, and routes between `SetupScreen`, `SessionScreen`, and `PickerScreen`. |
+| `dev.breakmode.ui` | `MainActivity.kt` | Single `ComponentActivity` (`singleTop`), manages sequential runtime permissions, non-dismissible `AccessibilityService` prominent disclosure dialog (`Agree & Continue` / `Decline`), streak-break early-exit confirmation, and routes between `SetupScreen`, `SessionScreen`, and `PickerScreen`. |
 | `dev.breakmode.ui` | `BreakViewModel.kt` | Connects Compose UI to `BreakRepository` and `AppCatalog` via `StateFlow`. |
-| `dev.breakmode.ui` | `SetupScreen.kt` | 4-tab main hub: **Home** (timer + bucket chips + start), **Apps** (3 customizable essential bags up to 6 apps each), **Schedule**, and **Settings** (stats, DND/Accessibility toggles, disclosures, privacy policy link). |
-| `dev.breakmode.ui.components` | `RoutinesBlockItView.kt` & `DayOfWeekSelector.kt` | Alarm-style schedule overview cards with per-routine `Switch` toggles and a `ModalBottomSheet` editor (`Starts`/`Ends` `TimePickerDialog`, duration presets, repeat day pills, and bag assignment). |
-| `dev.breakmode.ui` | `SessionScreen.kt` & `PickerScreen.kt` | Active focus countdown display, emergency exit (`SlideToAction` / `"Life 1"`), `+15 min` extend control, allowed-app dock, and searchable multi-select app picker. |
-| `dev.breakmode.ui` | `Glass.kt` & `theme/Theme.kt` | Dark studio gradient backdrop (`studioBackdrop`), layered glass surface borders (`glass`), bag emblems (`BucketEmblem`), and dark-only `BreakModeTheme`. |
+| `dev.breakmode.ui` | `SetupScreen.kt` | 4-tab main hub: **Home** (duration slider + presets + bucket chips + start), **Apps** (3 customizable essential bags up to 6 apps each with icon previews), **Schedule** (up to 6 routines), and **Settings** (stats + clear history, Focus Screen wallpaper look picker, DND/Accessibility toggles, disclosures, privacy policy link). |
+| `dev.breakmode.ui.components` | `RoutinesBlockItView.kt` & `DayOfWeekSelector.kt` | Alarm-style schedule overview cards with per-routine `Switch` toggles, `+ Add` / `Delete`, and a `ModalBottomSheet` editor (`Starts`/`Ends` `TimePickerDialog`, duration presets, repeat day pills, and bag assignment). |
+| `dev.breakmode.ui` | `SessionScreen.kt` & `PickerScreen.kt` | Active focus countdown display with user-selected `Wallpaper` look, emergency exit (`SlideToAction` / `"Life 1"`), persisted `+15 min` extend control, allowed-app dock, and searchable multi-select app picker. |
+| `dev.breakmode.ui` | `Glass.kt` & `theme/Theme.kt` | Wallpaper backdrops (`Pure Black`, `Midnight`, `Dusk`, `Forest`, `Aurora`), layered liquid-glass surface borders (`glass`), bag emblems (`BucketEmblem`), and dark-only `BreakModeTheme`. |
 
 ---
 
@@ -57,7 +57,7 @@ During an active break (`BreakRepository.active.value != null`), `FocusAccessibi
 3. **Settings & Package Installers** (`com.android.settings*`, `PACKAGE_INSTALLER_PACKAGES`) -> `ALLOW` (per Google Play Accessibility Policy so users can always inspect, disable, or uninstall the app).
 4. **System UI, Pickers, Biometrics & Auth Prompts** (`SYSTEM_PACKAGES`, `isBiometricOrSecurity`) -> `ALLOW` (notification shade, volume/DND controls, biometric lock prompts, `IntentResolver`, `DocumentsUI`, system Media/Photo Picker, WebView, Play Services).
 5. **Input Methods (Keyboards)** (`KNOWN_IME_PACKAGES`, `DEFAULT_INPUT_METHOD`, `enabledInputMethodList`, `inputMethodList`) -> `ALLOW` (Gboard, Samsung Keyboard, SwiftKey, etc. remain functional inside allowed apps even if the keyboard has a launcher icon).
-6. **OEM Game Boosters / Game Mode Helpers** (`GAME_BOOSTER_PACKAGES` & tokens like `gamebooster`, `gametools`, `gamespace`, `gamecube`, `gamemode`, `gameturbo`) -> `ALLOW` (prevents Samsung/Xiaomi/OnePlus/Oppo/Vivo/Motorola game overlays from bouncing allowed games like Chess).
+6. **OEM Game Boosters / Game Mode Helpers** (`inAllowedAppFlow && isGameBoosterOrHelper`) -> `ALLOW` (prevents Samsung/Xiaomi/OnePlus/Oppo/Vivo/Motorola game overlays from bouncing allowed games like Chess without allowing standalone apps with game tokens).
 7. **In-Flow Helpers** (`inAllowedAppFlow && (packageName in ALLOWED_APP_HELPER_PACKAGES || isSystemCamera())`) -> `ALLOW` (permits system Camera capture or Google Play Games sign-in overlays when opened directly inside WhatsApp/UPI/Chess, while keeping standalone Camera/Play Games blocked if not added to essentials).
 8. **Home Launchers** (`CATEGORY_HOME`) -> `RETURN_TO_FOCUS_HOME` (brings `MainActivity` back to the front).
 9. **Non-Launcher Background Components** (`!isLaunchableFrontendApp()`) -> `ALLOW` (any deep OS daemon, thermal service, or overlay without an `ACTION_MAIN` + `CATEGORY_LAUNCHER` activity cannot falsely block focus).
@@ -69,7 +69,7 @@ During an active break (`BreakRepository.active.value != null`), `FocusAccessibi
 
 - **Zero Network Capability:** `AndroidManifest.xml` declares no `android.permission.INTERNET` and sets `android:usesCleartextTraffic="false"`.
 - **No Cloud or Device-Transfer Backups:** `android:allowBackup="false"`, `android:fullBackupContent="false"`, and `data_extraction_rules.xml` prevent data extraction.
-- **Minimal Visibility (`<queries>` instead of `QUERY_ALL_PACKAGES`):** Package queries are limited to `MAIN/LAUNCHER`, `DIAL`, `SENDTO (smsto)`, `VIEW (upi)`, `InputMethod`, `IMAGE_CAPTURE`/`VIDEO_CAPTURE`, and standard Calendar/UPI/Search fallback packages.
+- **Minimal Visibility (`<queries>` instead of `QUERY_ALL_PACKAGES`):** Package queries are limited to `MAIN/LAUNCHER`, `MAIN/HOME`, `DIAL`, `SENDTO (smsto)`, `VIEW (upi)`, calendar `VIEW`, `InputMethod`, `IMAGE_CAPTURE`/`VIDEO_CAPTURE`, and standard Calendar/UPI/Search fallback packages.
 - **Clock-Driven Timer Reliability:** `ActiveBreak` stores `startedAtMillis` and `endsAtMillis` rather than relying on an in-memory decrement ticker, so countdowns remain accurate across screen-off, process death, and device reboot.
 - **Unexported Receivers:** `BreakAlarmReceiver`, `FocusScheduleReceiver`, and `BootReceiver` all set `android:exported="false"`.
 - **Signed Builds Without Checked-In Secrets:** `.gitignore` excludes `keystore/`, `keystore.properties`, `*.jks`, and `*.keystore`.
@@ -116,8 +116,8 @@ keyPassword=YOUR_KEY_PASSWORD
 ```
 Verify the resulting bundle's signing certificate and checksum:
 ```powershell
-keytool -printcert -jarfile release\FocusBro-1.2.2-release.aab
-Get-FileHash release\FocusBro-1.2.2-release.aab -Algorithm SHA256
+keytool -printcert -jarfile release\FocusBro-1.3.0-release.aab
+Get-FileHash release\FocusBro-1.3.0-release.aab -Algorithm SHA256
 ```
 
 ### Google Play Submission Checklist

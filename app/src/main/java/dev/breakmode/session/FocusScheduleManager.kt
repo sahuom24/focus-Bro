@@ -99,11 +99,11 @@ object FocusScheduleManager {
         }
     }
 
-    fun nextTriggerMillis(schedule: FocusSchedule): Long? {
+    fun nextTriggerMillis(schedule: FocusSchedule, nowCal: Calendar = Calendar.getInstance()): Long? {
         if (!schedule.enabled || schedule.daysOfWeek.isEmpty()) return null
-        val now = Calendar.getInstance()
+        val nowMillis = nowCal.timeInMillis
         for (dayOffset in 0..7) {
-            val candidate = Calendar.getInstance().apply {
+            val candidate = (nowCal.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, dayOffset)
                 set(Calendar.HOUR_OF_DAY, schedule.startHour)
                 set(Calendar.MINUTE, schedule.startMinute)
@@ -111,7 +111,7 @@ object FocusScheduleManager {
                 set(Calendar.MILLISECOND, 0)
             }
             val dayOfWeek = candidate.get(Calendar.DAY_OF_WEEK)
-            if (dayOfWeek in schedule.daysOfWeek && candidate.timeInMillis > now.timeInMillis) {
+            if (dayOfWeek in schedule.daysOfWeek && candidate.timeInMillis > nowMillis) {
                 return candidate.timeInMillis
             }
         }
@@ -132,7 +132,7 @@ object FocusScheduleManager {
         if (!schedule.enabled || schedule.daysOfWeek.isEmpty()) return null
         val nowMillis = nowCal.timeInMillis
         for (dayOffset in listOf(-1, 0)) {
-            val start = Calendar.getInstance().apply {
+            val start = (nowCal.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, dayOffset)
                 set(Calendar.HOUR_OF_DAY, schedule.startHour)
                 set(Calendar.MINUTE, schedule.startMinute)
@@ -180,14 +180,18 @@ class FocusScheduleReceiver : BroadcastReceiver() {
 }
 
 /**
- * Restores alarms when the device boots or the app package is updated.
+ * Restores alarms when the device boots, the app updates, the clock/timezone changes, or exact
+ * alarm access is granted.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
-            action == "android.intent.action.QUICKBOOT_POWERON"
+            action == "android.intent.action.QUICKBOOT_POWERON" ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         ) {
             val repository = BreakRepository.get(context)
             repository.syncWithClock()

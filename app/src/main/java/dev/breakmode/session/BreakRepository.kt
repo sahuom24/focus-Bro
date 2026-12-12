@@ -1,5 +1,6 @@
 package dev.breakmode.session
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import dev.breakmode.apps.DefaultCommunicationApps
@@ -31,6 +32,9 @@ class BreakRepository private constructor(context: Context) {
     private val _history = MutableStateFlow(readHistory())
     val history: StateFlow<List<BreakRecord>> = _history.asStateFlow()
 
+    private val _lastCompletedMinutes = MutableStateFlow<Int?>(null)
+    val lastCompletedMinutes: StateFlow<Int?> = _lastCompletedMinutes.asStateFlow()
+
     @androidx.annotation.VisibleForTesting
     internal var currentDateProvider: () -> String = { java.time.LocalDate.now().toString() }
 
@@ -46,6 +50,10 @@ class BreakRepository private constructor(context: Context) {
         _emergencyExitAvailable.value = isEmergencyExitAvailable()
     }
 
+    fun dismissLastCompleted() {
+        _lastCompletedMinutes.value = null
+    }
+
     // ---------------------------------------------------------------- settings
 
     fun updateSettings(transform: (BreakSettings) -> BreakSettings) = synchronized(stateLock) {
@@ -57,7 +65,7 @@ class BreakRepository private constructor(context: Context) {
             .putBoolean(KEY_PAUSE, updated.pauseInterruptions)
             .putBoolean(KEY_UNLOCK, updated.requireUnlockToEnd)
             .putString(KEY_WALLPAPER, updated.wallpaper.name)
-            .putString(KEY_SELECTED_BUCKET, updated.selectedBucketId)
+            .putString(KEY_SELECTED_BUCKET, updated.selectedBucketId ?: "")
             .apply()
 
         writeBuckets(updated.buckets)
@@ -119,9 +127,12 @@ class BreakRepository private constructor(context: Context) {
 
     fun addSchedule(schedule: FocusSchedule) {
         updateSettings { current ->
-            current.copy(schedules = current.schedules + schedule)
+            if (current.schedules.size >= FocusSchedule.MAX_ROUTINES) {
+                current
+            } else {
+                current.copy(schedules = current.schedules + schedule)
+            }
         }
-        checkAndStartCurrentSchedule()
     }
 
     fun updateSchedule(schedule: FocusSchedule) {
@@ -129,7 +140,6 @@ class BreakRepository private constructor(context: Context) {
             val updated = current.schedules.map { if (it.id == schedule.id) schedule else it }
             current.copy(schedules = updated)
         }
-        checkAndStartCurrentSchedule()
     }
 
     fun deleteSchedule(scheduleId: String) {
@@ -145,14 +155,11 @@ class BreakRepository private constructor(context: Context) {
             }
             current.copy(schedules = updated)
         }
-        if (enabled) {
-            checkAndStartCurrentSchedule()
-        }
     }
 
-    fun checkAndStartCurrentSchedule() {
-        if (_active.value != null) return
-        if (!isEmergencyExitAvailable()) return
+    fun checkAndStartCurrentSchedule() = synchronized(stateLock) {
+        if (_active.value != null) return@synchronized
+        if (!isEmergencyExitAvailable()) return@synchronized
         val settings = _settings.value
         val matching = settings.schedules.firstOrNull {
             it.enabled && FocusScheduleManager.isCurrentlyInSchedule(it)
@@ -169,6 +176,7 @@ class BreakRepository private constructor(context: Context) {
      *
      * Called only from an explicit user action (the Start button).
      */
+    @SuppressLint("ApplySharedPref")
     fun start(): ActiveBreak = synchronized(stateLock) {
         _active.value?.let { return it }
 
@@ -188,8 +196,10 @@ class BreakRepository private constructor(context: Context) {
             allowedPackages = allowedWithComm,
             requireUnlockToEnd = settings.requireUnlockToEnd,
             interruptionsPaused = paused,
+            extendsUsed = 0,
         )
 
+        _lastCompletedMinutes.value = null
         _active.value = active
         prefs.edit()
             .putLong(KEY_STARTED_AT, active.startedAtMillis)
@@ -197,7 +207,8 @@ class BreakRepository private constructor(context: Context) {
             .putStringSet(KEY_SESSION_ALLOWED, active.allowedPackages)
             .putBoolean(KEY_SESSION_UNLOCK, active.requireUnlockToEnd)
             .putBoolean(KEY_SESSION_PAUSED, active.interruptionsPaused)
-            .apply()
+            .putInt(KEY_SESSION_EXTENDS_USED, 0)
+            .commit()
 
         BreakNotifier.showOngoing(appContext, active)
         BreakAlarms.schedule(appContext, active.endsAtMillis)
@@ -207,6 +218,7 @@ class BreakRepository private constructor(context: Context) {
     /**
      * Starts a break triggered automatically from a schedule.
      */
+    @SuppressLint("ApplySharedPref")
     fun startScheduled(schedule: FocusSchedule): ActiveBreak = synchronized(stateLock) {
         _active.value?.let { return it }
 
@@ -231,8 +243,10 @@ class BreakRepository private constructor(context: Context) {
             allowedPackages = allowedWithComm,
             requireUnlockToEnd = settings.requireUnlockToEnd,
             interruptionsPaused = paused,
+            extendsUsed = 0,
         )
 
+        _lastCompletedMinutes.value = null
         _active.value = active
         prefs.edit()
             .putLong(KEY_STARTED_AT, active.startedAtMillis)
@@ -240,7 +254,8 @@ class BreakRepository private constructor(context: Context) {
             .putStringSet(KEY_SESSION_ALLOWED, active.allowedPackages)
             .putBoolean(KEY_SESSION_UNLOCK, active.requireUnlockToEnd)
             .putBoolean(KEY_SESSION_PAUSED, active.interruptionsPaused)
-            .apply()
+            .putInt(KEY_SESSION_EXTENDS_USED, 0)
+            .commit()
 
         BreakNotifier.showOngoing(appContext, active)
         BreakAlarms.schedule(appContext, active.endsAtMillis)
@@ -253,10 +268,11 @@ class BreakRepository private constructor(context: Context) {
      *
      * @return true if the emergency exit was successfully used, false if already exhausted today.
      */
+    @SuppressLint("ApplySharedPref")
     fun useEmergencyExit(): Boolean = synchronized(stateLock) {
         if (!isEmergencyExitAvailable()) return false
         val today = currentDateProvider()
-        prefs.edit().putString(KEY_LAST_EMERGENCY_EXIT_DATE, today).apply()
+        prefs.edit().putString(KEY_LAST_EMERGENCY_EXIT_DATE, today).commit()
         _emergencyExitAvailable.value = false
         finish(completed = false)
         return true
@@ -275,57 +291,75 @@ class BreakRepository private constructor(context: Context) {
      *
      * @param completed true when the timer ran out, false when the user ended it early.
      */
-    fun finish(completed: Boolean) = synchronized(stateLock) {
-        val active = _active.value ?: return
+    @SuppressLint("ApplySharedPref")
+    fun finish(completed: Boolean) {
+        synchronized(stateLock) {
+            val active = _active.value ?: return
 
-        val elapsedMinutes = (((System.currentTimeMillis() - active.startedAtMillis) / 60_000L) + 1)
-            .coerceIn(1L, (active.totalMillis / 60_000L).coerceAtLeast(1L))
-            .toInt()
-        val minutes = if (completed) (active.totalMillis / 60_000L).toInt() else elapsedMinutes
+            val elapsedMinutes = (((System.currentTimeMillis() - active.startedAtMillis) / 60_000L) + 1)
+                .coerceIn(1L, (active.totalMillis / 60_000L).coerceAtLeast(1L))
+                .toInt()
+            val minutes = if (completed) (active.totalMillis / 60_000L).toInt() else elapsedMinutes
 
-        if (active.interruptionsPaused) Interruptions.resume(appContext)
+            if (active.interruptionsPaused) Interruptions.resume(appContext)
 
-        BreakAlarms.cancel(appContext)
-        BreakNotifier.clearOngoing(appContext)
-        if (completed) BreakNotifier.showComplete(appContext, minutes)
+            BreakAlarms.cancel(appContext)
+            BreakNotifier.clearOngoing(appContext)
+            if (completed) {
+                BreakNotifier.showComplete(appContext, minutes)
+                _lastCompletedMinutes.value = minutes
+            } else {
+                _lastCompletedMinutes.value = null
+            }
 
-        _history.value = (listOf(BreakRecord(System.currentTimeMillis(), minutes, completed)) +
-            _history.value).take(MAX_HISTORY)
-        writeHistory(_history.value)
+            _history.value = (listOf(BreakRecord(System.currentTimeMillis(), minutes, completed)) +
+                _history.value).take(MAX_HISTORY)
+            writeHistory(_history.value)
 
-        _active.value = null
-        prefs.edit()
-            .remove(KEY_STARTED_AT)
-            .remove(KEY_ENDS_AT)
-            .remove(KEY_SESSION_ALLOWED)
-            .remove(KEY_SESSION_UNLOCK)
-            .remove(KEY_SESSION_PAUSED)
-            .apply()
+            _active.value = null
+            prefs.edit()
+                .remove(KEY_STARTED_AT)
+                .remove(KEY_ENDS_AT)
+                .remove(KEY_SESSION_ALLOWED)
+                .remove(KEY_SESSION_UNLOCK)
+                .remove(KEY_SESSION_PAUSED)
+                .remove(KEY_SESSION_EXTENDS_USED)
+                .commit()
+        }
     }
 
-    /** Adds minutes to the running break, capped at two extra hours. */
-    fun extend(minutes: Int) = synchronized(stateLock) {
-        if (minutes <= 0) return
-        val active = _active.value ?: return
-        val extended = active.copy(
-            endsAtMillis = active.endsAtMillis + minutes.coerceAtMost(120) * 60_000L,
-        )
-        _active.value = extended
-        prefs.edit().putLong(KEY_ENDS_AT, extended.endsAtMillis).apply()
-        BreakNotifier.showOngoing(appContext, extended)
-        BreakAlarms.schedule(appContext, extended.endsAtMillis)
+    /** Adds minutes to the running break, capped at [ActiveBreak.MAX_EXTENDS] uses and 120 min per step. */
+    @SuppressLint("ApplySharedPref")
+    fun extend(minutes: Int) {
+        synchronized(stateLock) {
+            if (minutes <= 0) return
+            val active = _active.value ?: return
+            if (active.extendsUsed >= ActiveBreak.MAX_EXTENDS) return
+            val extended = active.copy(
+                endsAtMillis = active.endsAtMillis + minutes.coerceAtMost(120) * 60_000L,
+                extendsUsed = active.extendsUsed + 1,
+            )
+            _active.value = extended
+            prefs.edit()
+                .putLong(KEY_ENDS_AT, extended.endsAtMillis)
+                .putInt(KEY_SESSION_EXTENDS_USED, extended.extendsUsed)
+                .commit()
+            BreakNotifier.showOngoing(appContext, extended)
+            BreakAlarms.schedule(appContext, extended.endsAtMillis)
+        }
     }
 
     /**
      * Closes out a break whose time has passed while the app was in the background or killed.
-     * Safe to call on every resume: it never starts or extends anything.
+     * Safe to call on every resume: it never extends anything, and only auto-starts a scheduled
+     * routine when [allowAutoStartSchedule] is true.
      */
-    fun syncWithClock() = synchronized(stateLock) {
+    fun syncWithClock(allowAutoStartSchedule: Boolean = true) = synchronized(stateLock) {
         refreshEmergencyExitStatus()
         val active = _active.value
         if (active != null) {
             if (active.isOver()) finish(completed = true)
-        } else {
+        } else if (allowAutoStartSchedule) {
             checkAndStartCurrentSchedule()
         }
     }
@@ -339,16 +373,21 @@ class BreakRepository private constructor(context: Context) {
 
     private fun readSettings(): BreakSettings {
         val wallpaper = runCatching {
-            Wallpaper.valueOf(prefs.getString(KEY_WALLPAPER, Wallpaper.AMOLED.name)!!)
-        }.getOrDefault(Wallpaper.AMOLED)
+            Wallpaper.valueOf(prefs.getString(KEY_WALLPAPER, Wallpaper.NIGHT.name)!!)
+        }.getOrDefault(Wallpaper.NIGHT)
+        val rawSelectedBucket = if (prefs.contains(KEY_SELECTED_BUCKET)) {
+            prefs.getString(KEY_SELECTED_BUCKET, null)?.ifEmpty { null }
+        } else {
+            "default"
+        }
         return BreakSettings(
             minutes = prefs.getInt(KEY_MINUTES, 30).coerceIn(5, BreakSettings.MAX_DURATION_MINUTES),
             allowedPackages = prefs.getStringSet(KEY_ALLOWED, emptySet()).orEmpty().toSet(),
-            pauseInterruptions = prefs.getBoolean(KEY_PAUSE, true),
+            pauseInterruptions = prefs.getBoolean(KEY_PAUSE, false),
             requireUnlockToEnd = prefs.getBoolean(KEY_UNLOCK, false),
             wallpaper = wallpaper,
             buckets = readBuckets(),
-            selectedBucketId = prefs.getString(KEY_SELECTED_BUCKET, "default") ?: "default",
+            selectedBucketId = rawSelectedBucket,
             schedules = readSchedules(),
         )
     }
@@ -360,6 +399,7 @@ class BreakRepository private constructor(context: Context) {
             AppBucket(id = "study", name = "Study", appPackages = emptySet()),
             AppBucket(id = "travel", name = "Travel", appPackages = emptySet()),
         )
+        if (!prefs.contains(KEY_BUCKETS)) return defaultList
         val raw = prefs.getString(KEY_BUCKETS, null) ?: return defaultList
         return runCatching {
             val array = JSONArray(raw)
@@ -378,22 +418,16 @@ class BreakRepository private constructor(context: Context) {
                     } else {
                         emptySet()
                     }
-                    add(AppBucket(id = id, name = name, appPackages = pkgs))
+                    add(AppBucket(id = id, name = name, appPackages = pkgs.take(AppBucket.MAX_APPS_PER_BUCKET).toSet()))
                 }
             }
 
-            // Ensure "default" bucket exists and has default apps if empty
+            // Ensure "default" bucket exists without overwriting intentional user clearing.
             val hasDefault = parsed.any { it.id == "default" }
             val merged = if (!hasDefault) {
-                listOf(AppBucket(id = "default", name = "Default", appPackages = defaultApps)) + parsed
+                listOf(AppBucket(id = "default", name = "Default", appPackages = emptySet())) + parsed
             } else {
-                parsed.map { b ->
-                    if (b.id == "default" && b.appPackages.isEmpty() && defaultApps.isNotEmpty()) {
-                        b.copy(appPackages = defaultApps)
-                    } else {
-                        b
-                    }
-                }
+                parsed
             }
             merged.take(AppBucket.MAX_BUCKETS)
         }.getOrDefault(defaultList)
@@ -423,7 +457,12 @@ class BreakRepository private constructor(context: Context) {
                     val daysArray = obj.optJSONArray("days")
                     val days = if (daysArray != null) {
                         buildSet {
-                            for (j in 0 until daysArray.length()) add(daysArray.getInt(j))
+                            for (j in 0 until daysArray.length()) {
+                                val day = daysArray.getInt(j)
+                                if (day in java.util.Calendar.SUNDAY..java.util.Calendar.SATURDAY) {
+                                    add(day)
+                                }
+                            }
                         }
                     } else {
                         setOf(1, 2, 3, 4, 5, 6, 7)
@@ -432,22 +471,22 @@ class BreakRepository private constructor(context: Context) {
                         FocusSchedule(
                             id = obj.getString("id"),
                             name = obj.getString("name"),
-                            startHour = obj.getInt("startHour"),
-                            startMinute = obj.getInt("startMinute"),
-                            durationMinutes = obj.getInt("durationMinutes"),
+                            startHour = obj.getInt("startHour").coerceIn(0, 23),
+                            startMinute = obj.getInt("startMinute").coerceIn(0, 59),
+                            durationMinutes = obj.getInt("durationMinutes").coerceIn(5, BreakSettings.MAX_DURATION_MINUTES),
                             daysOfWeek = days,
                             bucketId = obj.optString("bucketId").takeIf { it.isNotEmpty() },
                             enabled = obj.optBoolean("enabled", true),
                         ),
                     )
                 }
-            }
-        }.getOrDefault(emptyList())
+            }.take(FocusSchedule.MAX_ROUTINES)
+        }.getOrDefault(defaultSchedules())
     }
 
     private fun writeSchedules(schedules: List<FocusSchedule>) {
         val array = JSONArray()
-        schedules.forEach { s ->
+        schedules.take(FocusSchedule.MAX_ROUTINES).forEach { s ->
             val obj = JSONObject()
                 .put("id", s.id)
                 .put("name", s.name)
@@ -474,6 +513,7 @@ class BreakRepository private constructor(context: Context) {
             allowedPackages = prefs.getStringSet(KEY_SESSION_ALLOWED, emptySet()).orEmpty().toSet(),
             requireUnlockToEnd = prefs.getBoolean(KEY_SESSION_UNLOCK, false),
             interruptionsPaused = prefs.getBoolean(KEY_SESSION_PAUSED, false),
+            extendsUsed = prefs.getInt(KEY_SESSION_EXTENDS_USED, 0).coerceIn(0, ActiveBreak.MAX_EXTENDS),
         )
     }
 
@@ -528,6 +568,7 @@ class BreakRepository private constructor(context: Context) {
         private const val KEY_SESSION_ALLOWED = "break_allowed_packages"
         private const val KEY_SESSION_UNLOCK = "break_require_unlock"
         private const val KEY_SESSION_PAUSED = "break_interruptions_paused"
+        private const val KEY_SESSION_EXTENDS_USED = "break_extends_used"
 
         private const val KEY_HISTORY = "history"
         private const val KEY_LAST_EMERGENCY_EXIT_DATE = "last_emergency_exit_date"

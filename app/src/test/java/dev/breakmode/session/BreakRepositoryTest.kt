@@ -212,6 +212,32 @@ class BreakRepositoryTest {
         // Extending must not be able to shrink a break into the past.
         repository.extend(-30)
         assertTrue(repository.active.value!!.endsAtMillis > before)
+
+        // Extending is capped at ActiveBreak.MAX_EXTENDS (4) total uses and persisted.
+        repository.extend(15)
+        repository.extend(15)
+        repository.extend(15)
+        val afterFour = repository.active.value!!.endsAtMillis
+        repository.extend(15)
+        assertEquals(afterFour, repository.active.value!!.endsAtMillis)
+        assertEquals(ActiveBreak.MAX_EXTENDS, repository.active.value!!.extendsUsed)
+    }
+
+    @Test
+    fun emptiedDefaultBucketStaysEmptyAcrossReload() {
+        repository.updateBucket("default", "Default", emptySet())
+        BreakRepository.resetForTests()
+        val reloaded = BreakRepository.get(context)
+        val defaultBucket = reloaded.settings.value.buckets.first { it.id == "default" }
+        assertTrue("Clearing default bucket must persist", defaultBucket.appPackages.isEmpty())
+    }
+
+    @Test
+    fun nullSelectedBucketSurvivesReload() {
+        repository.selectBucket(null)
+        BreakRepository.resetForTests()
+        val reloaded = BreakRepository.get(context)
+        assertNull(reloaded.settings.value.selectedBucketId)
     }
 
     /** Writes a break straight into prefs, emulating state left over from a killed process. */

@@ -40,7 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,20 +98,50 @@ fun BreakModeApp(viewModel: BreakViewModel) {
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val justFinished by viewModel.justFinishedMinutes.collectAsStateWithLifecycle()
 
-    var showEmergencyExitConfirm by remember { mutableStateOf(false) }
-    var showEmergencyExitExhaustedNotice by remember { mutableStateOf(false) }
-    var pendingForceEnd by remember { mutableStateOf(false) }
-    var showDndExplain by remember { mutableStateOf(false) }
-    var showAccessibilityExplain by remember { mutableStateOf(false) }
-    var accessibilityDeclined by remember { mutableStateOf(false) }
+    var showEmergencyExitConfirm by rememberSaveable { mutableStateOf(false) }
+    var showEmergencyExitExhaustedNotice by rememberSaveable { mutableStateOf(false) }
+    var pendingForceEnd by rememberSaveable { mutableStateOf(false) }
+    var showDndExplain by rememberSaveable { mutableStateOf(false) }
+    var showAccessibilityExplain by rememberSaveable { mutableStateOf(false) }
+    var accessibilityDeclined by rememberSaveable { mutableStateOf(false) }
+    var pendingStartOnDecline by rememberSaveable { mutableStateOf(false) }
+    var pendingStartAfterNotif by rememberSaveable { mutableStateOf(false) }
+    var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { viewModel.refreshAccess() }
+    ) {
+        viewModel.refreshAccess()
+        if (pendingStartAfterNotif) {
+            pendingStartAfterNotif = false
+            viewModel.startBreak()
+        }
+    }
+
+    val proceedWithStart: () -> Unit = {
+        val needsNotificationPrompt = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !askedNotificationPermission &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        if (needsNotificationPrompt) {
+            askedNotificationPermission = true
+            pendingStartAfterNotif = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.startBreak()
+        }
+    }
 
     val dndSettingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
-    ) { viewModel.refreshAccess() }
+    ) {
+        viewModel.refreshAccess()
+        if (Interruptions.hasAccess(context)) {
+            viewModel.setPauseInterruptions(true)
+        }
+    }
 
     val accessibilitySettingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -212,35 +242,21 @@ fun BreakModeApp(viewModel: BreakViewModel) {
         else -> SetupScreen(
             settings = settings,
             history = history,
+            apps = apps,
             dndAccess = dndAccess,
             accessibilityAccess = accessibilityAccess,
             notificationsEnabled = notificationsEnabled,
-            allowedLabels = apps
-                .filter { it.packageName in settings.effectiveAllowedPackages }
-                .map { it.label }
-                .sorted(),
             justFinishedMinutes = justFinished,
             onDismissFinished = viewModel::dismissFinished,
             onStart = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                    ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS,
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
                 if (!accessibilityAccess && !accessibilityDeclined) {
+                    pendingStartOnDecline = true
                     showAccessibilityExplain = true
                 } else {
-                    viewModel.startBreak()
+                    proceedWithStart()
                 }
             },
             onMinutes = viewModel::setMinutes,
-            onOpenPicker = {
-                viewModel.dismissFinished()
-                viewModel.openPicker()
-            },
             onOpenBucketPicker = { bucketId ->
                 viewModel.dismissFinished()
                 viewModel.openBucketPicker(bucketId)
@@ -255,11 +271,15 @@ fun BreakModeApp(viewModel: BreakViewModel) {
             onDeleteSchedule = viewModel::deleteSchedule,
             onToggleSchedule = viewModel::toggleSchedule,
             onPauseInterruptions = { enabled ->
-                viewModel.setPauseInterruptions(enabled)
-                if (enabled && !dndAccess) showDndExplain = true
+                if (enabled && !dndAccess) {
+                    showDndExplain = true
+                } else {
+                    viewModel.setPauseInterruptions(enabled)
+                }
             },
             onRequireUnlock = viewModel::setRequireUnlock,
             onWallpaper = viewModel::setWallpaper,
+            onClearHistory = viewModel::clearHistory,
             onRequestDndAccess = { showDndExplain = true },
             onRequestAccessibilityAccess = {
                 if (accessibilityAccess) {
@@ -268,11 +288,13 @@ fun BreakModeApp(viewModel: BreakViewModel) {
                     }
                 } else {
                     accessibilityDeclined = false
+                    pendingStartOnDecline = false
                     showAccessibilityExplain = true
                 }
             },
             onOpenAccessibilityDisclosure = {
                 accessibilityDeclined = false
+                pendingStartOnDecline = false
                 showAccessibilityExplain = true
             },
             onOpenPrivacyPolicy = {
@@ -408,6 +430,7 @@ fun BreakModeApp(viewModel: BreakViewModel) {
                 Button(
                     onClick = {
                         showAccessibilityExplain = false
+                        pendingStartOnDecline = false
                         runCatching {
                             accessibilitySettingsLauncher.launch(
                                 Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
@@ -423,6 +446,10 @@ fun BreakModeApp(viewModel: BreakViewModel) {
                     onClick = {
                         showAccessibilityExplain = false
                         accessibilityDeclined = true
+                        if (pendingStartOnDecline) {
+                            pendingStartOnDecline = false
+                            proceedWithStart()
+                        }
                     },
                 ) {
                     Text("Decline")

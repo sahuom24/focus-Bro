@@ -1,5 +1,6 @@
 package dev.breakmode.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -12,10 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.drawable.toBitmap
 
 /**
@@ -27,10 +28,10 @@ import androidx.core.graphics.drawable.toBitmap
 @Composable
 fun AppIcon(packageName: String, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val bitmap: ImageBitmap? = remember(packageName, size) {
+    val pixels = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(36) }
+    val bitmap: ImageBitmap? = remember(packageName, pixels) {
         runCatching {
             val drawable = context.packageManager.getApplicationIcon(packageName)
-            val pixels = size.value.toInt().coerceAtLeast(24) * 2
             drawable.toBitmap(pixels, pixels).asImageBitmap()
         }.getOrNull()
     }
@@ -39,14 +40,16 @@ fun AppIcon(packageName: String, size: Dp, modifier: Modifier = Modifier) {
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
-                modifier = Modifier.size(size - 12.dp),
+                modifier = Modifier
+                    .size(size * 0.78f)
+                    .clip(CircleShape),
             )
         }
     }

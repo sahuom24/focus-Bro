@@ -1,1 +1,2 @@
-745e462a709bdbdc8ca951b18e1e61d7c5530955e8c3dd0e4bd3ab69cdeb8673  FocusBro-1.2.2-release.aab
+﻿cc376d558bcbddcbb15e4fc283e79473e28fa6caca8451ad3ff1c0dd881eba3a  FocusBro-1.3.0-release.apk
+d1b86722edd34d014e816e9ee295bb9d7fbffa73050087d5f248fc45b9f7dbb9  FocusBro-1.3.0-release.aab

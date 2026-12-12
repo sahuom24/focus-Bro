@@ -4,38 +4,38 @@ import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,25 +50,22 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.breakmode.apps.DefaultCommunicationApps
 import dev.breakmode.apps.LaunchableApp
 import dev.breakmode.session.ActiveBreak
 import dev.breakmode.session.Wallpaper
 import dev.breakmode.ui.components.SlideToAction
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 
-
 private val Paper = Color(0xFFFFFFFF)
-
 
 @Composable
 fun SessionScreen(
@@ -81,10 +78,11 @@ fun SessionScreen(
     onExtend: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val style = wallpaper.style()
+    val accent = style.accent
     val context = LocalContext.current
-    var extendsUsed by remember { mutableIntStateOf(0) }
-    val maxExtends = 4
+    val extendsUsed = active.extendsUsed
+    val maxExtends = ActiveBreak.MAX_EXTENDS
 
     val endsAtLabel = remember(active.endsAtMillis) {
         DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(active.endsAtMillis))
@@ -98,14 +96,15 @@ fun SessionScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxSize().studioBackdrop()
+        modifier = modifier
+            .fillMaxSize()
+            .wallpaperBackdrop(wallpaper)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        // Top Bar: "FOCUSING" on left, "Life: 1/0" on top right
+        // Top Bar: "FOCUSING" on left, "Life 1 / Life 0" pill on right
         Row(
-            modifier = Modifier
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -121,114 +120,126 @@ fun SessionScreen(
                 )
                 Text(
                     text = "Ends at $endsAtLabel",
-                    style = TextStyle(fontSize = 11.sp),
-                    color = Paper.copy(alpha = 0.55f),
+                    style = TextStyle(fontSize = 12.sp),
+                    color = Paper.copy(alpha = 0.6f),
                 )
             }
 
-            // Life (Emergency Exit status)
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (emergencyExitAvailable) Color(0xFF1C1C22) else Color(0xFF141417),
-                modifier = Modifier.padding(vertical = 4.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .glass(14.dp, active = emergencyExitAvailable, accent = accent)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Favorite,
-                        contentDescription = "Life",
-                        tint = if (emergencyExitAvailable) Color(0xFFFF5252) else Color(0xFF666666),
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (emergencyExitAvailable) "Life 1" else "Life 0",
-                        style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                        color = if (emergencyExitAvailable) Paper else Paper.copy(alpha = 0.4f),
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Favorite,
+                    contentDescription = "Emergency exit life",
+                    tint = if (emergencyExitAvailable) Color(0xFFFF6B6B) else Color(0xFF666E7A),
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (emergencyExitAvailable) "Life 1" else "Life 0",
+                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (emergencyExitAvailable) Paper else Paper.copy(alpha = 0.45f),
+                )
             }
         }
 
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                FocusDial(active, onExpired)
-            }
-            // +15 Min Extension Row (with BlockIt inspired extend dots)
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF18181D),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(enabled = extendsUsed < maxExtends) {
-                        if (extendsUsed < maxExtends) {
-                            extendsUsed++
-                            onExtend(15)
-                        }
-                    },
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "+15 min",
-                        style = TextStyle(
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = if (extendsUsed < maxExtends) Paper else Paper.copy(alpha = 0.35f),
-                    )
+            Spacer(Modifier.height(12.dp))
+            FocusDial(active, style, onExpired)
+            Spacer(Modifier.height(16.dp))
 
-                    // Extension usage indicators (4 dots)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (i in 0 until maxExtends) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(
-                                        if (i < extendsUsed) Color(0xFF44444C) else accent,
-                                    ),
-                            )
-                        }
+            // +15 Min Extension Row (persisted via ActiveBreak.extendsUsed)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .glass(20.dp, active = extendsUsed < maxExtends, accent = accent)
+                    .clickable(enabled = extendsUsed < maxExtends) {
+                        onExtend(15)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = "+15 min",
+                    style = TextStyle(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (extendsUsed < maxExtends) Paper else Paper.copy(alpha = 0.35f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (i in 0 until maxExtends) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    if (i < extendsUsed) Paper.copy(alpha = 0.18f) else accent,
+                                ),
+                        )
                     }
                 }
             }
+
             if (bucketApps.isNotEmpty()) {
-                Text("Available apps", modifier = Modifier.fillMaxWidth(),
-                    color = accent, style = MaterialTheme.typography.labelLarge)
-                bucketApps.chunked(3).forEach { apps ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        apps.forEach { app ->
-                            Row(
-                                Modifier.weight(1f).glass(12.dp).clickable { openApp(context, app.packageName) }
-                                    .heightIn(min = 48.dp).padding(horizontal = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                AppIcon(app.packageName, 24.dp)
-                                Text(app.label, color = Paper, style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    text = "Available apps",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = accent,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    bucketApps.chunked(3).forEach { rowApps ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            rowApps.forEach { app ->
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .glass(14.dp, accent = accent)
+                                        .clickable { openApp(context, app.packageName) }
+                                        .heightIn(min = 50.dp)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    AppIcon(app.packageName, 28.dp)
+                                    Text(
+                                        text = app.label,
+                                        color = Paper,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
+                            repeat(3 - rowApps.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(3 - apps.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(12.dp))
         }
-        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
             SlideToAction(
                 text = "SLIDE TO EXIT",
                 onAction = onRequestEmergencyExit,
+                accent = accent,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
@@ -242,43 +253,44 @@ fun SessionScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Phone
                 Surface(
                     onClick = { DefaultCommunicationApps.openPhone(context) },
                     shape = CircleShape,
-                    color = Color(0xFF202D3E),
-                    modifier = Modifier.size(52.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .glass(25.dp, accent = accent),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Default.Call,
                             contentDescription = "Phone",
-                            tint = Color(0xFFBADBFF),
-                            modifier = Modifier.size(22.dp),
+                            tint = accent,
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
 
-                // Status text
                 Text(
-                    text = if (emergencyExitAvailable) "1 Life Available" else "Life resets at midnight",
+                    text = if (emergencyExitAvailable) "Phone & Messages open" else "Life resets at midnight",
                     style = TextStyle(fontSize = 11.sp),
-                    color = Paper.copy(alpha = 0.65f),
+                    color = Paper.copy(alpha = 0.52f),
                 )
 
-                // Messages
                 Surface(
                     onClick = { DefaultCommunicationApps.openMessages(context) },
                     shape = CircleShape,
-                    color = Color(0xFF142436),
-                    modifier = Modifier.size(52.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .glass(25.dp, accent = accent),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = AppIcons.Messages,
                             contentDescription = "Messages",
-                            tint = Color(0xFF64B5F6),
-                            modifier = Modifier.size(22.dp),
+                            tint = accent,
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
@@ -288,8 +300,8 @@ fun SessionScreen(
 }
 
 @Composable
-private fun FocusDial(active: ActiveBreak, onExpired: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
+private fun FocusDial(active: ActiveBreak, style: WallpaperStyle, onExpired: () -> Unit) {
+    val accent = style.accent
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(active.endsAtMillis, lifecycle) {
@@ -301,7 +313,6 @@ private fun FocusDial(active: ActiveBreak, onExpired: () -> Unit) {
                     onExpired()
                     break
                 }
-                // Wake when the next displayed second changes, including the final partial second.
                 delay((left - 1L) % 1000L + 1L)
             }
         }
@@ -309,14 +320,20 @@ private fun FocusDial(active: ActiveBreak, onExpired: () -> Unit) {
 
     val remaining = active.remainingMillis(now)
     val elapsedFraction = active.fractionElapsed(now)
-    BoxWithConstraints(Modifier.sizeIn(maxWidth = 190.dp, maxHeight = 190.dp).aspectRatio(1f).glass(96.dp), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(
+        Modifier
+            .sizeIn(minWidth = 152.dp, minHeight = 152.dp, maxWidth = 204.dp, maxHeight = 204.dp)
+            .aspectRatio(1f)
+            .glass(102.dp, accent = accent),
+        contentAlignment = Alignment.Center,
+    ) {
         val dialWidth = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 8.dp.toPx()
             val inset = stroke / 2f
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(
-                color = Paper.copy(alpha = 0.08f),
+                color = style.ringTrack,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -346,21 +363,23 @@ private fun FocusDial(active: ActiveBreak, onExpired: () -> Unit) {
                 ),
                 color = Paper,
             )
-            if (dialWidth >= 96.dp) Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0xFF1E1E24),
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text(
-                    text = "REMAINING",
-                    style = TextStyle(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp,
-                    ),
-                    color = accent,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                )
+            if (dialWidth >= 110.dp) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accent.copy(alpha = 0.14f),
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
+                    Text(
+                        text = "REMAINING",
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp,
+                        ),
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
     }

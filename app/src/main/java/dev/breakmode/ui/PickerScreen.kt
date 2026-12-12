@@ -41,9 +41,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -66,7 +68,7 @@ fun PickerScreen(
     maxSelection: Int? = null,
 ) {
     val colors = MaterialTheme.colorScheme
-    var searchQuery by remember { mutableStateOf("") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     val filteredApps = remember(apps, searchQuery) {
         if (searchQuery.isBlank()) {
@@ -101,13 +103,15 @@ fun PickerScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = if (maxSelection != null) {
+                    text = if (maxSelection != null && selected.size >= maxSelection) {
+                        "${selected.size} / $maxSelection selected (limit reached)"
+                    } else if (maxSelection != null) {
                         "${selected.size} / $maxSelection selected"
                     } else {
                         "${selected.size} selected"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
+                    color = if (maxSelection != null && selected.size >= maxSelection) colors.primary else colors.onSurfaceVariant,
                 )
             }
             if (selected.isNotEmpty()) {
@@ -241,6 +245,7 @@ private fun AppGridTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
+            .alpha(if (enabled) 1f else 0.38f)
             .glass(16.dp, selected)
             .clickable(enabled = enabled, onClick = onToggle)
             .padding(vertical = 10.dp, horizontal = 4.dp),

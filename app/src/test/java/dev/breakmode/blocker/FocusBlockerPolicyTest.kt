@@ -127,5 +127,14 @@ class FocusBlockerPolicyTest {
         val upi = evaluate(pkg = "com.phonepe.app", upiOrBanking = true, launchable = true)
         assertEquals(WindowAction.ALLOW, upi.action)
         assertTrue(upi.nextInAllowedAppFlow)
+
+        // Standalone launchable app with a game-helper token must stay blocked outside an allowed flow
+        val standaloneBooster = evaluate(
+            pkg = "com.vendor.custom.gamebooster",
+            inAllowedFlow = false,
+            launchable = true,
+        )
+        assertEquals(WindowAction.BLOCK, standaloneBooster.action)
+        assertFalse(standaloneBooster.nextInAllowedAppFlow)
     }
 }

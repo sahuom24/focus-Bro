@@ -54,12 +54,10 @@ class ScreensRenderTest {
                     dndAccess = false,
                     accessibilityAccess = true,
                     notificationsEnabled = true,
-                    allowedLabels = listOf("Chat"),
                     justFinishedMinutes = 30,
                     onDismissFinished = {},
                     onStart = {},
                     onMinutes = {},
-                    onOpenPicker = {},
                     onOpenBucketPicker = {},
                     onSelectBucket = {},
                     onRenameBucket = { _, _ -> },
@@ -78,16 +76,17 @@ class ScreensRenderTest {
         }
 
         compose.onNodeWithText("FOCUSBRO").assertIsDisplayed()
+        compose.onNodeWithText("Session complete").assertIsDisplayed()
         compose.onNodeWithText("Home").assertIsDisplayed()
         compose.onNodeWithText("Apps").assertIsDisplayed()
 
-        val start = compose.onNodeWithText("Start focusing  →")
+        val start = compose.onNodeWithText("Start focusing")
         start.performScrollTo().assertIsDisplayed()
 
-        // The pinned Start slider must sit inside the window, not off-screen or clipped away.
+        // The Start button must sit inside the window, not off-screen or clipped away.
         val root = compose.onRoot().getBoundsInRoot()
         val button = start.getBoundsInRoot()
-        assertTrue("Start slider is off-screen: $button (root $root)", button.bottom <= root.bottom)
+        assertTrue("Start button is off-screen: $button (root $root)", button.bottom <= root.bottom)
 
     }
 
@@ -106,16 +105,10 @@ class ScreensRenderTest {
                     dndAccess = false,
                     accessibilityAccess = false,
                     notificationsEnabled = false,
-                    allowedLabels = listOf(
-                        "A very long application name that should be truncated",
-                        "Another quite long application name",
-                        "Third", "Fourth", "Fifth", "Sixth",
-                    ),
                     justFinishedMinutes = null,
                     onDismissFinished = {},
                     onStart = {},
                     onMinutes = {},
-                    onOpenPicker = {},
                     onOpenBucketPicker = {},
                     onSelectBucket = {},
                     onRenameBucket = { _, _ -> },
@@ -146,12 +139,10 @@ class ScreensRenderTest {
                     dndAccess = true,
                     accessibilityAccess = true,
                     notificationsEnabled = true,
-                    allowedLabels = emptyList(),
                     justFinishedMinutes = null,
                     onDismissFinished = {},
                     onStart = {},
                     onMinutes = {},
-                    onOpenPicker = {},
                     onOpenBucketPicker = {},
                     onSelectBucket = {},
                     onRenameBucket = { _, _ -> },
@@ -169,11 +160,12 @@ class ScreensRenderTest {
             }
         }
 
-        compose.onNodeWithText("Start focusing  →").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Start focusing").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Your essentials").assertIsDisplayed()
     }
 
     @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
     fun setupScreenSurvivesACrampedPhoneScreen() {
         compose.setContent {
             BreakModeTheme {
@@ -183,12 +175,10 @@ class ScreensRenderTest {
                     dndAccess = true,
                     accessibilityAccess = true,
                     notificationsEnabled = true,
-                    allowedLabels = listOf("Chat"),
                     justFinishedMinutes = null,
                     onDismissFinished = {},
                     onStart = {},
                     onMinutes = {},
-                    onOpenPicker = {},
                     onOpenBucketPicker = {},
                     onSelectBucket = {},
                     onRenameBucket = { _, _ -> },
@@ -206,11 +196,11 @@ class ScreensRenderTest {
             }
         }
 
-        val start = compose.onNodeWithText("Start focusing  →")
+        val start = compose.onNodeWithText("Start focusing")
         start.performScrollTo().assertIsDisplayed()
         val root = compose.onRoot().getBoundsInRoot()
         val button = start.getBoundsInRoot()
-        assertTrue("Start slider is clipped at 320dp: $button", button.bottom <= root.bottom)
+        assertTrue("Start button is clipped at 320dp: $button", button.bottom <= root.bottom)
     }
 
     @Test
@@ -246,7 +236,7 @@ class ScreensRenderTest {
         assertTrue("All six apps must fit above the exit control", lastApp.bottom <= exit.top)
         compose.onNodeWithText("Life 1").assertIsDisplayed()
         compose.onNodeWithText("+15 min").assertIsDisplayed()
-        compose.onNodeWithText("1 Life Available").assertIsDisplayed()
+        compose.onNodeWithText("Phone & Messages open").assertIsDisplayed()
 
     }
 

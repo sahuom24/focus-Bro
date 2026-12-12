@@ -27,6 +27,7 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     val active: StateFlow<ActiveBreak?> = repository.active
     val history: StateFlow<List<BreakRecord>> = repository.history
     val emergencyExitAvailable: StateFlow<Boolean> = repository.emergencyExitAvailable
+    val justFinishedMinutes: StateFlow<Int?> = repository.lastCompletedMinutes
 
     private val _apps = MutableStateFlow<List<LaunchableApp>>(emptyList())
     val apps: StateFlow<List<LaunchableApp>> = _apps.asStateFlow()
@@ -49,24 +50,25 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     private val _notificationsEnabled = MutableStateFlow(true)
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
 
-    /** Minutes of the break that just finished, surfaced once on the setup screen. */
-    private val _justFinishedMinutes = MutableStateFlow<Int?>(null)
-    val justFinishedMinutes: StateFlow<Int?> = _justFinishedMinutes.asStateFlow()
-
     init {
         refreshAccess()
-        viewModelScope.launch {
-            _apps.value = AppCatalog.load(getApplication())
-            _appsLoaded.value = true
-        }
+        refreshApps()
     }
 
     // -------------------------------------------------------------- lifecycle
 
-    /** Called on resume: closes out an expired break and refreshes special-access state. */
+    /** Called on resume: closes out an expired break, refreshes access state and installed apps. */
     fun sync() {
         repository.syncWithClock()
         refreshAccess()
+        refreshApps()
+    }
+
+    fun refreshApps() {
+        viewModelScope.launch {
+            _apps.value = AppCatalog.load(getApplication())
+            _appsLoaded.value = true
+        }
     }
 
     fun refreshAccess() {
@@ -79,29 +81,20 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     // ------------------------------------------------------------------ break
 
     fun startBreak() {
-        repository.syncWithClock()
+        repository.syncWithClock(allowAutoStartSchedule = false)
         repository.start()
-        _justFinishedMinutes.value = null
     }
 
-    fun useEmergencyExit(): Boolean {
-        val success = repository.useEmergencyExit()
-        if (success) {
-            _justFinishedMinutes.value = null
-        }
-        return success
-    }
+    fun useEmergencyExit(): Boolean = repository.useEmergencyExit()
 
     fun forceEndEarly() {
         repository.forceEndEarly()
-        _justFinishedMinutes.value = null
     }
 
     fun endBreak(completed: Boolean) {
-        val active = repository.active.value ?: return
+        if (repository.active.value == null) return
         if (completed) {
             repository.finish(completed = true)
-            _justFinishedMinutes.value = (active.totalMillis / 60_000L).toInt()
         } else {
             repository.useEmergencyExit()
         }
@@ -109,9 +102,7 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
 
     fun extendBreak(minutes: Int) = repository.extend(minutes)
 
-    fun dismissFinished() {
-        _justFinishedMinutes.value = null
-    }
+    fun dismissFinished() = repository.dismissLastCompleted()
 
     // --------------------------------------------------------------- settings
 
@@ -155,12 +146,8 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     fun setWallpaper(wallpaper: Wallpaper) =
         repository.updateSettings { it.copy(wallpaper = wallpaper) }
 
-    fun openPicker() {
-        _editingBucketId.value = null
-        _picking.value = true
-    }
-
     fun openBucketPicker(bucketId: String) {
+        refreshApps()
         _editingBucketId.value = bucketId
         _picking.value = true
     }
@@ -169,9 +156,6 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
         _editingBucketId.value = null
         _picking.value = false
     }
-
-    fun labelFor(packageName: String): String =
-        _apps.value.firstOrNull { it.packageName == packageName }?.label ?: packageName
 
     fun clearHistory() = repository.clearHistory()
 }

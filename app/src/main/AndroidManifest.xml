@@ -25,6 +25,10 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.DIAL" />
         </intent>
         <intent>
@@ -34,6 +38,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="upi" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="vnd.android.cursor.dir/event" />
         </intent>
         <intent>
             <action android:name="android.view.InputMethod" />
@@ -46,6 +54,8 @@
         </intent>
         <package android:name="com.google.android.calendar" />
         <package android:name="com.android.calendar" />
+        <package android:name="com.samsung.android.calendar" />
+        <package android:name="com.miui.calendar" />
         <package android:name="com.google.android.apps.nbu.paisa.user" />
         <package android:name="com.phonepe.app" />
         <package android:name="net.one97.paytm" />
@@ -88,7 +98,7 @@
             android:name=".session.FocusScheduleReceiver"
             android:exported="false" />
 
-        <!-- Boot receiver to restore alarms on reboot or package upgrade -->
+        <!-- Boot and clock-change receiver to restore alarms on reboot, package upgrade, or time change -->
         <receiver
             android:name=".session.BootReceiver"
             android:exported="false">
@@ -96,6 +106,9 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
 

@@ -3,6 +3,7 @@ package dev.breakmode.session
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 
@@ -62,8 +63,14 @@ object Interruptions {
     fun resume(context: Context) {
         if (!hasAccess(context)) return
         try {
-            notificationManager(context)
-                .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+            val manager = notificationManager(context)
+            // On Android 15+, setInterruptionFilter only clears this app's implicit Zen rule.
+            // On older versions, only restore if it is still at the priority mode we set.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ||
+                manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+            ) {
+                manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+            }
         } catch (_: SecurityException) {
             // Access was revoked mid-break; nothing to restore and nothing to report.
         } catch (_: IllegalArgumentException) {

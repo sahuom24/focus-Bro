@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.breakmode.session.BreakRepository
+import org.junit.After
+import org.junit.Assert.assertTrue
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +23,12 @@ import org.robolectric.annotation.GraphicsMode
 class GlassPreviewTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @After
+    fun tearDown() {
+        BreakRepository.get(compose.activity).finish(completed = false)
+        BreakRepository.resetForTests()
+    }
+
     private fun capture(name: String) {
         compose.waitForIdle()
         compose.runOnIdle {
@@ -28,8 +36,9 @@ class GlassPreviewTest {
             val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(bitmap))
             val file = File("build/glass-preview/$name.png")
-            file.parentFile.mkdirs()
+            file.parentFile?.mkdirs()
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            assertTrue("Expected preview file $file to be written", file.exists() && file.length() > 0)
         }
     }
 

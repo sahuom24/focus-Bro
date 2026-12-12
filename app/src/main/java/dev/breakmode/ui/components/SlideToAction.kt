@@ -22,10 +22,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -41,14 +43,24 @@ import dev.breakmode.ui.glass
 import kotlin.math.roundToInt
 
 @Composable
-fun SlideToAction(text: String, onAction: () -> Unit, modifier: Modifier = Modifier) {
+fun SlideToAction(
+    text: String,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary,
+) {
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var progress by remember { mutableFloatStateOf(0f) }
+    var dragging by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(58.dp).glass(29.dp).padding(5.dp)
+        modifier
+            .fillMaxWidth()
+            .height(58.dp)
+            .glass(29.dp, accent = accent)
+            .padding(5.dp)
             .semantics(mergeDescendants = true) {
                 onClick(label = "Request exit") { onAction(); true }
             },
@@ -58,29 +70,41 @@ fun SlideToAction(text: String, onAction: () -> Unit, modifier: Modifier = Modif
             if (travel > 0f) progress = (progress + delta / travel).coerceIn(0f, 1f)
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(text, Modifier.graphicsLayer { alpha = 1f - progress },
-                color = colors.onSurface, letterSpacing = 2.sp,
-                style = MaterialTheme.typography.labelMedium)
+            Text(
+                text = text,
+                modifier = Modifier.graphicsLayer { alpha = (1f - progress * 1.15f).coerceIn(0f, 1f) },
+                color = colors.onSurface,
+                letterSpacing = 2.sp,
+                style = MaterialTheme.typography.labelMedium,
+            )
         }
         Box(
-            Modifier.offset { IntOffset((progress * travel).roundToInt(), 0) }
-                .size(48.dp).glass(24.dp, active = true)
-                .background(colors.primary.copy(alpha = .14f))
+            Modifier
+                .offset { IntOffset((progress * travel).roundToInt(), 0) }
+                .size(48.dp)
+                .glass(24.dp, active = true, accent = accent)
+                .background(accent.copy(alpha = .16f))
                 .draggable(
-                    state = drag, orientation = Orientation.Horizontal, reverseDirection = rtl,
+                    state = drag,
+                    orientation = Orientation.Horizontal,
+                    reverseDirection = rtl,
+                    onDragStarted = { dragging = true },
                     onDragStopped = {
+                        dragging = false
                         if (progress >= .82f) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             progress = 0f
                             onAction()
                         } else {
-                            animate(progress, 0f, animationSpec = tween(160)) { value, _ -> progress = value }
+                            animate(progress, 0f, animationSpec = tween(160)) { value, _ ->
+                                if (!dragging) progress = value
+                            }
                         }
                     },
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = colors.primary)
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = accent)
         }
     }
 }
