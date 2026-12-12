@@ -1,8 +1,8 @@
 # FocusBro
 
-[![Download APK](https://img.shields.io/badge/Download_APK-v1.3.0-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahuom24/focus-Bro/raw/main/release/FocusBro-1.3.0-release.apk)
+[![Download APK](https://img.shields.io/badge/Download_APK-v1.3.0-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/download/v1.3.0/FocusBro-1.3.0-release.apk)
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Get_it_on_Google_Play-1E293B?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.focusbro.myapp)
-[![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-334155?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases)
+[![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-334155?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/latest)
 
 **FocusBro** (`com.focusbro.myapp`) is an offline-first Android focus timer built with Kotlin and Jetpack Compose. Pick which essential apps stay within reach, start a focus session, or automate recurring routines — with **zero internet permission**, **zero trackers**, and **on-device storage only**.
 
@@ -10,11 +10,11 @@
 
 ## Download & Test (`v1.3.0`)
 
-- **Direct Android APK Download:** **[FocusBro-1.3.0-release.apk](https://github.com/sahuom24/focus-Bro/raw/main/release/FocusBro-1.3.0-release.apk)** (signed release build, Android 8.0+ / API 26+)
+- **Direct Android APK Download:** **[FocusBro-1.3.0-release.apk](https://github.com/sahuom24/focus-Bro/releases/download/v1.3.0/FocusBro-1.3.0-release.apk)** (signed release build, Android 8.0+ / API 26+)
 - **Google Play Store:** **[FocusBro on Google Play](https://play.google.com/store/apps/details?id=com.focusbro.myapp)**
 - **SHA-256 Verification:** See [release/SHA256SUMS.txt](release/SHA256SUMS.txt) (`cc376d558bcbddcbb15e4fc283e79473e28fa6caca8451ad3ff1c0dd881eba3a`)
 
-> **How to install the test APK on Android:** Tap **[Download APK](https://github.com/sahuom24/focus-Bro/raw/main/release/FocusBro-1.3.0-release.apk)** on your phone, open the downloaded file, and allow installation from your browser/files app if prompted.
+> **How to install the test APK on Android:** Tap **[Download APK](https://github.com/sahuom24/focus-Bro/releases/download/v1.3.0/FocusBro-1.3.0-release.apk)** on your phone, open the downloaded file, and allow installation from your browser/files app if prompted.
 
 ---
 
