@@ -31,7 +31,7 @@ flowchart TD
 | Package | File | Responsibility |
 | --- | --- | --- |
 | `dev.breakmode.apps` | `AppCatalog.kt` | Queries user-facing `MAIN`/`LAUNCHER` apps via narrow `<queries>` intent visibility (`AppCatalog.load`) and resolves launch intents (`AppCatalog.launchIntent`). |
-| `dev.breakmode.apps` | `DefaultCommunicationApps.kt` | Resolves the device's default Phone dialer, SMS Messages app, Calendar, and UPI handler for the initial Default bag. |
+| `dev.breakmode.apps` | `DefaultCommunicationApps.kt` | Resolves the device's default Phone dialer, SMS Messages app, and UPI handler kept accessible automatically during sessions. |
 | `dev.breakmode.blocker` | `FocusAccessibilityService.kt` | Enforces active focus sessions on `TYPE_WINDOW_STATE_CHANGED` events using `FocusBlockerPolicy.decide(...)`, while keeping `canRetrieveWindowContent="false"`. |
 | `dev.breakmode.session` | `BreakModels.kt` | Core immutable models (`BreakSettings`, `AppBucket`, `FocusSchedule`, `ActiveBreak`, `BreakRecord`, `Wallpaper`). |
 | `dev.breakmode.session` | `BreakRepository.kt` | Thread-safe (`stateLock`) singleton backed by `break_mode_prefs` (`Context.MODE_PRIVATE`). Manages session start/end/extend (up to 4 extensions), daily 1x emergency exit, and 60-entry local history. |
@@ -116,8 +116,8 @@ keyPassword=YOUR_KEY_PASSWORD
 ```
 Verify the resulting bundle's signing certificate and checksum:
 ```powershell
-keytool -printcert -jarfile release\FocusBro-1.3.0-release.aab
-Get-FileHash release\FocusBro-1.3.0-release.aab -Algorithm SHA256
+keytool -printcert -jarfile release\FocusBro-1.3.1-release.aab
+Get-FileHash release\FocusBro-1.3.1-release.aab -Algorithm SHA256
 ```
 
 ### Google Play Submission Checklist

@@ -1,4 +1,4 @@
-FocusBro • Google Play submission • 1.3.0 (11)
+FocusBro • Google Play submission • 1.3.1 (12)
 Package: com.focusbro.myapp
 
 Short description
@@ -10,7 +10,7 @@ Choose a session length, pick the apps you need, and start focusing. Save differ
 Optional app restriction uses Android’s AccessibilityService API. During an active session, FocusBro checks the foreground app package and window class so it can recognize system prompts and bring you back to your timer when you open a restricted app. FocusBro does not read screen content or keystrokes, and does not send this information off your device. You can decline access and use the timer, or turn access off in Android Settings. Phone, messages, system settings and uninstall controls remain available.
 
 Release notes
-Cleaner liquid-glass UI, customizable Focus Screen wallpapers (Pure Black, Midnight, Dusk, Forest, Aurora), custom routine add/delete, tighter blocker policy, and session reliability fixes.
+First-time essential apps setup prompt, clean empty Default bag (Phone, Messages, and UPI remain available automatically), liquid-glass UI, customizable Focus Screen wallpapers, and session reliability fixes.
 
 Privacy policy URL (use in Play Console and all listing locales)
 https://sites.google.com/view/focusbro-privacy-policy

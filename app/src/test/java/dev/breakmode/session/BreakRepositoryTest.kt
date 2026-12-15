@@ -240,6 +240,20 @@ class BreakRepositoryTest {
         assertNull(reloaded.settings.value.selectedBucketId)
     }
 
+    @Test
+    fun defaultBucketStartsEmptyAndFirstRunOnboardingClearsOnceCompleted() {
+        val defaultBucket = repository.settings.value.buckets.first { it.id == "default" }
+        assertTrue("Default bucket must start empty because Phone/Messages/UPI are allowed automatically", defaultBucket.appPackages.isEmpty())
+        assertTrue("First-time onboarding flag must start true", repository.needsEssentialsOnboarding.value)
+
+        repository.markEssentialsOnboardingDone()
+        assertTrue(!repository.needsEssentialsOnboarding.value)
+
+        BreakRepository.resetForTests()
+        val reloaded = BreakRepository.get(context)
+        assertTrue(!reloaded.needsEssentialsOnboarding.value)
+    }
+
     /** Writes a break straight into prefs, emulating state left over from a killed process. */
     private fun forceEndsAt(active: ActiveBreak) {
         context.getSharedPreferences("break_mode_prefs", Context.MODE_PRIVATE).edit()

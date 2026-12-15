@@ -41,6 +41,21 @@ class BreakRepository private constructor(context: Context) {
     private val _emergencyExitAvailable = MutableStateFlow(isEmergencyExitAvailable())
     val emergencyExitAvailable: StateFlow<Boolean> = _emergencyExitAvailable.asStateFlow()
 
+    private val _needsEssentialsOnboarding = MutableStateFlow(computeNeedsEssentialsOnboarding())
+    val needsEssentialsOnboarding: StateFlow<Boolean> = _needsEssentialsOnboarding.asStateFlow()
+
+    private fun computeNeedsEssentialsOnboarding(): Boolean {
+        if (prefs.getBoolean(KEY_ESSENTIALS_PROMPT_SHOWN, false)) return false
+        if (_history.value.isNotEmpty()) return false
+        if (_settings.value.buckets.any { it.appPackages.isNotEmpty() }) return false
+        return true
+    }
+
+    fun markEssentialsOnboardingDone() {
+        prefs.edit().putBoolean(KEY_ESSENTIALS_PROMPT_SHOWN, true).apply()
+        _needsEssentialsOnboarding.value = false
+    }
+
     fun isEmergencyExitAvailable(): Boolean {
         val lastUsedDate = prefs.getString(KEY_LAST_EMERGENCY_EXIT_DATE, null)
         return lastUsedDate != currentDateProvider()
@@ -101,6 +116,7 @@ class BreakRepository private constructor(context: Context) {
             }
             current.copy(buckets = updatedBuckets)
         }
+        if (packages.isNotEmpty()) markEssentialsOnboardingDone()
     }
 
     fun toggleAppInBucket(bucketId: String, packageName: String) {
@@ -123,6 +139,7 @@ class BreakRepository private constructor(context: Context) {
             }
             current.copy(buckets = updatedBuckets)
         }
+        markEssentialsOnboardingDone()
     }
 
     fun addSchedule(schedule: FocusSchedule) {
@@ -393,12 +410,7 @@ class BreakRepository private constructor(context: Context) {
     }
 
     private fun readBuckets(): List<AppBucket> {
-        val defaultApps = DefaultCommunicationApps.resolveDefaultBucketPackages(appContext)
-        val defaultList = listOf(
-            AppBucket(id = "default", name = "Default", appPackages = defaultApps),
-            AppBucket(id = "study", name = "Study", appPackages = emptySet()),
-            AppBucket(id = "travel", name = "Travel", appPackages = emptySet()),
-        )
+        val defaultList = BreakSettings.defaultBuckets()
         if (!prefs.contains(KEY_BUCKETS)) return defaultList
         val raw = prefs.getString(KEY_BUCKETS, null) ?: return defaultList
         return runCatching {
@@ -572,6 +584,7 @@ class BreakRepository private constructor(context: Context) {
 
         private const val KEY_HISTORY = "history"
         private const val KEY_LAST_EMERGENCY_EXIT_DATE = "last_emergency_exit_date"
+        private const val KEY_ESSENTIALS_PROMPT_SHOWN = "essentials_prompt_shown"
 
         @Volatile
         private var instance: BreakRepository? = null

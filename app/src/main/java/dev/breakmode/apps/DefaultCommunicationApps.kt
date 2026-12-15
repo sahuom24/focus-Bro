@@ -4,12 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.CalendarContract
 import android.provider.Telephony
 import android.telecom.TelecomManager
 
 /**
- * Resolves essential phone, messaging, calendar, UPI and Google apps on the device.
+ * Resolves essential phone, messaging, and UPI apps that stay available by default.
  */
 object DefaultCommunicationApps {
 
@@ -44,21 +43,6 @@ object DefaultCommunicationApps {
         return fallbacks.firstOrNull { isPackageInstalled(context, it) }
     }
 
-    fun getCalendarPackage(context: Context): String? {
-        val intent = Intent(Intent.ACTION_VIEW).setData(CalendarContract.CONTENT_URI)
-        val resolve = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        val resolved = resolve?.activityInfo?.packageName
-        if (!resolved.isNullOrBlank() && isPackageInstalled(context, resolved)) return resolved
-
-        val fallbacks = listOf(
-            "com.google.android.calendar",
-            "com.android.calendar",
-            "com.samsung.android.calendar",
-            "com.miui.calendar",
-        )
-        return fallbacks.firstOrNull { isPackageInstalled(context, it) }
-    }
-
     fun getUpiPackage(context: Context): String? {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay"))
         val resolve = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
@@ -77,30 +61,10 @@ object DefaultCommunicationApps {
         return fallbacks.firstOrNull { isPackageInstalled(context, it) }
     }
 
-    fun getGooglePackage(context: Context): String? {
-        val fallbacks = listOf(
-            "com.google.android.googlequicksearchbox", // Google App / Search
-            "com.android.chrome",                      // Google Chrome
-            "com.google.android.apps.searchlite",      // Google Go
-        )
-        return fallbacks.firstOrNull { isPackageInstalled(context, it) }
-    }
-
     private fun isPackageInstalled(context: Context, packageName: String): Boolean {
         return runCatching {
             context.packageManager.getApplicationInfo(packageName, 0).enabled
         }.getOrDefault(false)
-    }
-
-    /**
-     * Resolves installed essential packages for the initial Default bag:
-     * Phone, Messages, Calendar, and UPI (never auto-adding browsers/search).
-     */
-    fun resolveDefaultBucketPackages(context: Context): Set<String> = buildSet {
-        getPhonePackage(context)?.let { add(it) }
-        getMessagesPackage(context)?.let { add(it) }
-        getCalendarPackage(context)?.let { add(it) }
-        getUpiPackage(context)?.let { add(it) }
     }
 
     fun openPhone(context: Context) {

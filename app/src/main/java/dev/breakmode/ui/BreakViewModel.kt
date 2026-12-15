@@ -28,6 +28,7 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     val history: StateFlow<List<BreakRecord>> = repository.history
     val emergencyExitAvailable: StateFlow<Boolean> = repository.emergencyExitAvailable
     val justFinishedMinutes: StateFlow<Int?> = repository.lastCompletedMinutes
+    val needsEssentialsOnboarding: StateFlow<Boolean> = repository.needsEssentialsOnboarding
 
     private val _apps = MutableStateFlow<List<LaunchableApp>>(emptyList())
     val apps: StateFlow<List<LaunchableApp>> = _apps.asStateFlow()
@@ -103,6 +104,8 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     fun extendBreak(minutes: Int) = repository.extend(minutes)
 
     fun dismissFinished() = repository.dismissLastCompleted()
+
+    fun markEssentialsOnboardingDone() = repository.markEssentialsOnboardingDone()
 
     // --------------------------------------------------------------- settings
 

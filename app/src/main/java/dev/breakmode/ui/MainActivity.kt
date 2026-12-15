@@ -97,10 +97,12 @@ fun BreakModeApp(viewModel: BreakViewModel) {
     val emergencyExitAvailable by viewModel.emergencyExitAvailable.collectAsStateWithLifecycle()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val justFinished by viewModel.justFinishedMinutes.collectAsStateWithLifecycle()
+    val needsEssentialsOnboarding by viewModel.needsEssentialsOnboarding.collectAsStateWithLifecycle()
 
     var showEmergencyExitConfirm by rememberSaveable { mutableStateOf(false) }
     var showEmergencyExitExhaustedNotice by rememberSaveable { mutableStateOf(false) }
     var pendingForceEnd by rememberSaveable { mutableStateOf(false) }
+    var showEssentialsOnboarding by rememberSaveable { mutableStateOf(false) }
     var showDndExplain by rememberSaveable { mutableStateOf(false) }
     var showAccessibilityExplain by rememberSaveable { mutableStateOf(false) }
     var accessibilityDeclined by rememberSaveable { mutableStateOf(false) }
@@ -131,6 +133,15 @@ fun BreakModeApp(viewModel: BreakViewModel) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             viewModel.startBreak()
+        }
+    }
+
+    val startSessionFlow: () -> Unit = {
+        if (!accessibilityAccess && !accessibilityDeclined) {
+            pendingStartOnDecline = true
+            showAccessibilityExplain = true
+        } else {
+            proceedWithStart()
         }
     }
 
@@ -249,11 +260,10 @@ fun BreakModeApp(viewModel: BreakViewModel) {
             justFinishedMinutes = justFinished,
             onDismissFinished = viewModel::dismissFinished,
             onStart = {
-                if (!accessibilityAccess && !accessibilityDeclined) {
-                    pendingStartOnDecline = true
-                    showAccessibilityExplain = true
+                if (needsEssentialsOnboarding) {
+                    showEssentialsOnboarding = true
                 } else {
-                    proceedWithStart()
+                    startSessionFlow()
                 }
             },
             onMinutes = viewModel::setMinutes,
@@ -306,6 +316,40 @@ fun BreakModeApp(viewModel: BreakViewModel) {
                 val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                 runCatching { context.startActivity(intent) }
+            },
+        )
+    }
+
+    if (showEssentialsOnboarding) {
+        AlertDialog(
+            onDismissRequest = { showEssentialsOnboarding = false },
+            title = { Text("Pick your essential apps") },
+            text = {
+                Text(
+                    "Phone, Messages, and UPI apps already stay available by default. " +
+                        "Before starting your first session, choose any other apps you want to keep within reach (up to 6 per bag).",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showEssentialsOnboarding = false
+                        viewModel.markEssentialsOnboardingDone()
+                        val targetBucketId = settings.selectedBucketId
+                            ?: settings.buckets.firstOrNull()?.id
+                            ?: "default"
+                        viewModel.openBucketPicker(targetBucketId)
+                    },
+                ) { Text("Choose apps") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showEssentialsOnboarding = false
+                        viewModel.markEssentialsOnboardingDone()
+                        startSessionFlow()
+                    },
+                ) { Text("Start without extra") }
             },
         )
     }
