@@ -1,6 +1,6 @@
 # FocusBro
 
-[![Download APK](https://img.shields.io/badge/Download_APK-v2.0.0-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.0/FocusBro-2.0.0-release.apk)
+[![Download APK](https://img.shields.io/badge/Download_APK-v2.0.1-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.1/FocusBro-2.0.1-release.apk)
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Get_it_on_Google_Play-1E293B?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.focusbro.myapp)
 [![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-334155?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/latest)
 
@@ -8,13 +8,13 @@
 
 ---
 
-## Download & Test (`v2.0.0`)
+## Download & Test (`v2.0.1`)
 
-- **Direct Android APK Download:** **[FocusBro-2.0.0-release.apk](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.0/FocusBro-2.0.0-release.apk)** (signed release build, Android 8.0+ / API 26+)
+- **Direct Android APK Download:** **[FocusBro-2.0.1-release.apk](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.1/FocusBro-2.0.1-release.apk)** (signed release build, Android 8.0+ / API 26+)
 - **Google Play Store:** **[FocusBro on Google Play](https://play.google.com/store/apps/details?id=com.focusbro.myapp)**
-- **SHA-256 Verification:** See [release/SHA256SUMS.txt](release/SHA256SUMS.txt) (`60f543578895f3662799cbd8f2332a3468d664e3d972b96f738b1ca39f4c5305`)
+- **SHA-256 Verification:** See [release/SHA256SUMS.txt](release/SHA256SUMS.txt) (`5d7444f4b3e65adad1af993692c1feba7b70021f3c88fc5030fcf5b96a629646`)
 
-> **How to install the test APK on Android:** Tap **[Download APK](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.0/FocusBro-2.0.0-release.apk)** on your phone, open the downloaded file, and allow installation from your browser/files app if prompted.
+> **How to install the test APK on Android:** Tap **[Download APK](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.1/FocusBro-2.0.1-release.apk)** on your phone, open the downloaded file, and allow installation from your browser/files app if prompted.
 
 ---
 
@@ -53,8 +53,8 @@ FocusBro/
 │   ├── privacy.html                     # Static HTML Privacy Policy
 │   └── moto-unplugged-research.md       # Initial product design reference notes
 ├── release/
-│   ├── FocusBro-2.0.0-release.apk       # Signed sideloadable APK for direct testing
-│   ├── FocusBro-2.0.0-release.aab       # Signed Play Store App Bundle (versionCode 14)
+│   ├── FocusBro-2.0.1-release.apk       # Signed sideloadable APK for direct testing
+│   ├── FocusBro-2.0.1-release.aab       # Signed Play Store App Bundle (versionCode 15)
 │   ├── FocusBro-Play-submission.txt     # Store listing copy, release notes & reviewer instructions
 │   ├── README.md                        # Release verification summary
 │   ├── SHA256SUMS.txt                   # APK & AAB checksums

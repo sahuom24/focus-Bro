@@ -116,8 +116,8 @@ keyPassword=YOUR_KEY_PASSWORD
 ```
 Verify the resulting bundle's signing certificate and checksum:
 ```powershell
-keytool -printcert -jarfile release\FocusBro-2.0.0-release.aab
-Get-FileHash release\FocusBro-2.0.0-release.aab -Algorithm SHA256
+keytool -printcert -jarfile release\FocusBro-2.0.1-release.aab
+Get-FileHash release\FocusBro-2.0.1-release.aab -Algorithm SHA256
 ```
 
 ### Google Play Submission Checklist

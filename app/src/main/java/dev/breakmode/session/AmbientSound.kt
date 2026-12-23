@@ -3,6 +3,7 @@ package dev.breakmode.session
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 import kotlin.math.sin
 import kotlin.random.Random
@@ -19,6 +20,8 @@ enum class AmbientTrack(val title: String) {
  */
 object AmbientSoundPlayer {
 
+    private val generation = AtomicLong(0L)
+
     @Volatile
     private var playingTrack: AmbientTrack = AmbientTrack.OFF
 
@@ -32,20 +35,22 @@ object AmbientSoundPlayer {
         if (playingTrack == track && worker?.isAlive == true) return
         stop()
         if (track == AmbientTrack.OFF) return
+        val myGen = generation.incrementAndGet()
         playingTrack = track
         worker = thread(isDaemon = true, name = "focusbro-ambient") {
-            streamLoop(track)
+            streamLoop(track, myGen)
         }
     }
 
     @Synchronized
     fun stop() {
+        generation.incrementAndGet()
         playingTrack = AmbientTrack.OFF
         worker?.interrupt()
         worker = null
     }
 
-    private fun streamLoop(track: AmbientTrack) {
+    private fun streamLoop(track: AmbientTrack, myGen: Long) {
         val sampleRate = 22050
         val minBytes = AudioTrack.getMinBufferSize(
             sampleRate,
@@ -73,7 +78,7 @@ object AmbientSoundPlayer {
                 .build()
         }.getOrNull() ?: return
 
-        val buffer = ShortArray(1024)
+        val buffer = ShortArray(512)
         var brown = 0.0
         var rainLp = 0.0
         var phase = 0.0
@@ -81,7 +86,7 @@ object AmbientSoundPlayer {
 
         try {
             audioTrack.play()
-            while (playingTrack == track && !Thread.currentThread().isInterrupted) {
+            while (generation.get() == myGen && !Thread.currentThread().isInterrupted) {
                 for (i in buffer.indices) {
                     val white = rng.nextDouble(-1.0, 1.0)
                     val sample = when (track) {

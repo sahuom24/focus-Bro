@@ -13,7 +13,7 @@ import androidx.core.app.NotificationManagerCompat
  * Rules followed here:
  *  - Only ever act after the user has granted notification-policy access.
  *  - Suppresses distracting app notifications and visual popups (peek, status bar, badges)
- *    while keeping phone calls and alarms reachable.
+ *    while keeping phone calls, alarms, and media playback reachable.
  *  - Saves and restores any prior policy on API < 35, and cleanly clears this app's implicit
  *    Zen rule on Android 15+.
  */
@@ -93,10 +93,19 @@ object Interruptions {
         }
     }
 
+    internal fun priorityCategories(apiLevel: Int = Build.VERSION.SDK_INT): Int {
+        return if (apiLevel >= Build.VERSION_CODES.P) {
+            NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS or
+                NotificationManager.Policy.PRIORITY_CATEGORY_CALLS or
+                NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
+        } else {
+            NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+        }
+    }
+
     private fun buildFocusPolicy(): NotificationManager.Policy {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val categories = NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS or
-                NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+            val categories = priorityCategories(Build.VERSION.SDK_INT)
             val suppressedEffects = NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK or
                 NotificationManager.Policy.SUPPRESSED_EFFECT_STATUS_BAR or
                 NotificationManager.Policy.SUPPRESSED_EFFECT_BADGE or
@@ -114,7 +123,7 @@ object Interruptions {
             val legacySuppressed = NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_ON or
                 NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_OFF
             NotificationManager.Policy(
-                NotificationManager.Policy.PRIORITY_CATEGORY_CALLS,
+                priorityCategories(Build.VERSION_CODES.O),
                 NotificationManager.Policy.PRIORITY_SENDERS_ANY,
                 NotificationManager.Policy.PRIORITY_SENDERS_STARRED,
                 legacySuppressed,
