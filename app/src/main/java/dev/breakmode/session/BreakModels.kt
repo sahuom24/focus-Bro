@@ -80,8 +80,9 @@ data class BreakSettings(
     val minutes: Int = 30,
     /** Packages kept available during a break. Empty means "nothing but the break screen". */
     val allowedPackages: Set<String> = emptySet(),
-    val pauseInterruptions: Boolean = false,
+    val pauseInterruptions: Boolean = true,
     val requireUnlockToEnd: Boolean = false,
+    val autoDisableAccessibility: Boolean = false,
     val wallpaper: Wallpaper = Wallpaper.NIGHT,
     val buckets: List<AppBucket> = defaultBuckets(),
     val selectedBucketId: String? = "default",

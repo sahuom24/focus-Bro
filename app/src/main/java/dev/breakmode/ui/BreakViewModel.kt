@@ -107,6 +107,10 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markEssentialsOnboardingDone() = repository.markEssentialsOnboardingDone()
 
+    fun hasAskedDndPrompt(): Boolean = repository.hasAskedDndPrompt()
+
+    fun markDndPromptShown() = repository.markDndPromptShown()
+
     // --------------------------------------------------------------- settings
 
     fun setMinutes(minutes: Int) =
@@ -145,6 +149,9 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setRequireUnlock(enabled: Boolean) =
         repository.updateSettings { it.copy(requireUnlockToEnd = enabled) }
+
+    fun setAutoDisableAccessibility(enabled: Boolean) =
+        repository.updateSettings { it.copy(autoDisableAccessibility = enabled) }
 
     fun setWallpaper(wallpaper: Wallpaper) =
         repository.updateSettings { it.copy(wallpaper = wallpaper) }

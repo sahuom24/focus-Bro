@@ -17,8 +17,14 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import dev.breakmode.apps.DefaultCommunicationApps
+import dev.breakmode.session.ActiveBreak
 import dev.breakmode.session.BreakRepository
 import dev.breakmode.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 internal enum class WindowAction {
     ALLOW,
@@ -171,18 +177,86 @@ internal object FocusBlockerPolicy {
 class FocusAccessibilityService : AccessibilityService() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var lastToastTime = 0L
     private var lastBreakStartedAtMillis = -1L
     private var inAllowedAppFlow = false
+    private var hadActiveSession = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        serviceInfo = (serviceInfo ?: AccessibilityServiceInfo()).apply {
-            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-            feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
-            flags = AccessibilityServiceInfo.DEFAULT
-            notificationTimeout = 50
+        val repository = BreakRepository.get(applicationContext)
+        updateServiceScope(repository.active.value)
+        serviceScope.launch {
+            repository.active.collect { active ->
+                if (active != null) {
+                    hadActiveSession = true
+                } else if (hadActiveSession) {
+                    hadActiveSession = false
+                    inAllowedAppFlow = false
+                    if (repository.settings.value.autoDisableAccessibility) {
+                        updateServiceScope(null)
+                        runCatching { disableSelf() }
+                        return@collect
+                    }
+                }
+                updateServiceScope(active)
+            }
         }
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun updateServiceScope(active: ActiveBreak?) {
+        val info = serviceInfo ?: return
+        if (active == null || active.isOver()) {
+            // Completely mute all accessibility event delivery outside focus sessions.
+            info.eventTypes = 0
+            info.packageNames = emptyArray()
+        } else {
+            info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+            info.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+            info.flags = AccessibilityServiceInfo.DEFAULT
+            info.notificationTimeout = 50
+            info.packageNames = computeMonitoredPackages(active)
+        }
+        runCatching { serviceInfo = info }
+    }
+
+    private fun computeMonitoredPackages(active: ActiveBreak): Array<String>? {
+        return runCatching {
+            val ownPkg = applicationContext.packageName
+            val phonePkg = DefaultCommunicationApps.getPhonePackage(applicationContext)
+            val smsPkg = DefaultCommunicationApps.getMessagesPackage(applicationContext)
+            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val upiIntent = Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay"))
+
+            val upiHandlers = packageManager.queryIntentActivities(upiIntent, 0)
+                .mapNotNull { it.activityInfo?.packageName }
+                .toSet()
+
+            val launchables = packageManager.queryIntentActivities(launcherIntent, 0)
+                .mapNotNull { it.activityInfo?.packageName }
+            val homes = packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_ALL)
+                .mapNotNull { it.activityInfo?.packageName }
+
+            val candidates = (launchables + homes + listOf(ownPkg))
+                .distinct()
+                .filter { pkg ->
+                    pkg != phonePkg &&
+                        pkg != smsPkg &&
+                        !isDefaultMessagesApp(pkg) &&
+                        pkg !in UPI_AND_BANKING_PACKAGES &&
+                        pkg !in upiHandlers &&
+                        !FocusBlockerPolicy.isSettingsOrInstaller(pkg) &&
+                        pkg !in SYSTEM_PACKAGES
+                }
+            if (candidates.isEmpty()) null else candidates.toTypedArray()
+        }.getOrNull()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {

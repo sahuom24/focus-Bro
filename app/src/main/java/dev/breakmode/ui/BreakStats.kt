@@ -21,6 +21,60 @@ fun todayMinutes(records: List<BreakRecord>, zone: ZoneId = ZoneId.systemDefault
         .sumOf { it.minutes }
 }
 
+fun totalFocusMinutes(records: List<BreakRecord>): Int = records.sumOf { it.minutes }
+
+fun completedSessionsCount(records: List<BreakRecord>): Int = records.count { it.completed }
+
+/**
+ * Consecutive calendar days with at least one completed session, ending today (or yesterday if
+ * today has no completed session yet).
+ */
+fun currentStreakDays(
+    records: List<BreakRecord>,
+    zone: ZoneId = ZoneId.systemDefault(),
+    today: LocalDate = LocalDate.now(zone),
+): Int {
+    val completedDays = records
+        .filter { it.completed }
+        .map { Instant.ofEpochMilli(it.endedAtMillis).atZone(zone).toLocalDate() }
+        .toSet()
+    if (completedDays.isEmpty()) return 0
+
+    var cursor = when {
+        today in completedDays -> today
+        today.minusDays(1) in completedDays -> today.minusDays(1)
+        else -> return 0
+    }
+    var streak = 0
+    while (cursor in completedDays) {
+        streak++
+        cursor = cursor.minusDays(1)
+    }
+    return streak
+}
+
+/** Longest consecutive-day streak of completed sessions in [records]. */
+fun bestStreakDays(records: List<BreakRecord>, zone: ZoneId = ZoneId.systemDefault()): Int {
+    val sortedDays = records
+        .filter { it.completed }
+        .map { Instant.ofEpochMilli(it.endedAtMillis).atZone(zone).toLocalDate() }
+        .distinct()
+        .sorted()
+    if (sortedDays.isEmpty()) return 0
+
+    var best = 1
+    var run = 1
+    for (i in 1 until sortedDays.size) {
+        if (sortedDays[i] == sortedDays[i - 1].plusDays(1)) {
+            run++
+            if (run > best) best = run
+        } else {
+            run = 1
+        }
+    }
+    return best
+}
+
 /** Countdown text: "29:59", or "1:05:00" for breaks longer than an hour. */
 fun formatCountdown(millis: Long): String {
     val totalSeconds = (millis + 999) / 1000

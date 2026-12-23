@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -95,204 +96,280 @@ fun SessionScreen(
         allowedApps.filter { it.packageName != phonePkg && it.packageName != msgPkg }
     }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .wallpaperBackdrop(wallpaper)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        // Top Bar: "FOCUSING" on left, "Life 1 / Life 0" pill on right
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(
-                    text = "FOCUSING",
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 4.sp,
-                    ),
-                    color = accent,
-                )
-                Text(
-                    text = "Ends at $endsAtLabel",
-                    style = TextStyle(fontSize = 12.sp),
-                    color = Paper.copy(alpha = 0.6f),
-                )
-            }
-
+        val isLandscape = maxWidth > maxHeight && maxHeight < 520.dp
+        if (isLandscape) {
+            val dialSize = (maxHeight * 0.56f).coerceIn(112.dp, 188.dp)
             Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .glass(14.dp, active = emergencyExitAvailable, accent = accent)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Default.Favorite,
-                    contentDescription = "Emergency exit life",
-                    tint = if (emergencyExitAvailable) Color(0xFFFF6B6B) else Color(0xFF666E7A),
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (emergencyExitAvailable) "Life 1" else "Life 0",
-                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                    color = if (emergencyExitAvailable) Paper else Paper.copy(alpha = 0.45f),
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Spacer(Modifier.height(12.dp))
-            FocusDial(active, style, onExpired)
-            Spacer(Modifier.height(16.dp))
-
-            // +15 Min Extension Row (persisted via ActiveBreak.extendsUsed)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .glass(20.dp, active = extendsUsed < maxExtends, accent = accent)
-                    .clickable(enabled = extendsUsed < maxExtends) {
-                        onExtend(15)
-                    }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-            ) {
-                Text(
-                    text = "+15 min",
-                    style = TextStyle(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = if (extendsUsed < maxExtends) Paper else Paper.copy(alpha = 0.35f),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    for (i in 0 until maxExtends) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    if (i < extendsUsed) Paper.copy(alpha = 0.18f) else accent,
-                                ),
-                        )
-                    }
+                // Left pane: status header + clock dial + extend control
+                Column(
+                    modifier = Modifier
+                        .weight(0.46f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    SessionHeaderTitle(
+                        endsAtLabel = endsAtLabel,
+                        accent = accent,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FocusDial(
+                        active = active,
+                        style = style,
+                        onExpired = onExpired,
+                        modifier = Modifier.size(dialSize),
+                    )
+                    ExtendPill(
+                        extendsUsed = extendsUsed,
+                        maxExtends = maxExtends,
+                        accent = accent,
+                        onExtend = { onExtend(15) },
+                    )
                 }
-            }
 
-            if (bucketApps.isNotEmpty()) {
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    text = "Available apps",
-                    modifier = Modifier.fillMaxWidth(),
-                    color = accent,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    bucketApps.chunked(3).forEach { rowApps ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            rowApps.forEach { app ->
-                                Row(
-                                    Modifier
-                                        .weight(1f)
-                                        .glass(14.dp, accent = accent)
-                                        .clickable { openApp(context, app.packageName) }
-                                        .heightIn(min = 50.dp)
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    AppIcon(app.packageName, 28.dp)
-                                    Text(
-                                        text = app.label,
-                                        color = Paper,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            repeat(3 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                // Right pane: life badge + available apps + slide exit + quick comm dock
+                Column(
+                    modifier = Modifier
+                        .weight(0.54f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        LifeBadge(emergencyExitAvailable = emergencyExitAvailable, accent = accent)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (bucketApps.isNotEmpty()) {
+                            AvailableAppsGrid(
+                                bucketApps = bucketApps,
+                                accent = accent,
+                                columns = 2,
+                                onOpenApp = { openApp(context, it) },
+                            )
+                        } else {
+                            Text(
+                                text = "Phone & Messages stay available",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Paper.copy(alpha = 0.5f),
+                            )
                         }
                     }
+                    SessionBottomControls(
+                        emergencyExitAvailable = emergencyExitAvailable,
+                        accent = accent,
+                        onRequestEmergencyExit = onRequestEmergencyExit,
+                        onOpenPhone = { DefaultCommunicationApps.openPhone(context) },
+                        onOpenMessages = { DefaultCommunicationApps.openMessages(context) },
+                    )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            SlideToAction(
-                text = "SLIDE TO EXIT",
-                onAction = onRequestEmergencyExit,
-                accent = accent,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-            )
-
-            // Phone (Left) and Messages (Right) dedicated bottom dock
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    onClick = { DefaultCommunicationApps.openPhone(context) },
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .size(50.dp)
-                        .glass(25.dp, accent = accent),
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Call,
-                            contentDescription = "Phone",
-                            tint = accent,
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
+                    SessionHeaderTitle(endsAtLabel = endsAtLabel, accent = accent)
+                    LifeBadge(emergencyExitAvailable = emergencyExitAvailable, accent = accent)
                 }
 
-                Text(
-                    text = if (emergencyExitAvailable) "Phone & Messages open" else "Life resets at midnight",
-                    style = TextStyle(fontSize = 11.sp),
-                    color = Paper.copy(alpha = 0.52f),
-                )
-
-                Surface(
-                    onClick = { DefaultCommunicationApps.openMessages(context) },
-                    shape = CircleShape,
-                    color = Color.Transparent,
+                Column(
                     modifier = Modifier
-                        .size(50.dp)
-                        .glass(25.dp, accent = accent),
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = AppIcons.Messages,
-                            contentDescription = "Messages",
-                            tint = accent,
-                            modifier = Modifier.size(21.dp),
+                    Spacer(Modifier.height(12.dp))
+                    FocusDial(
+                        active = active,
+                        style = style,
+                        onExpired = onExpired,
+                        modifier = Modifier
+                            .sizeIn(minWidth = 152.dp, minHeight = 152.dp, maxWidth = 204.dp, maxHeight = 204.dp)
+                            .aspectRatio(1f),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    ExtendPill(
+                        extendsUsed = extendsUsed,
+                        maxExtends = maxExtends,
+                        accent = accent,
+                        onExtend = { onExtend(15) },
+                    )
+
+                    if (bucketApps.isNotEmpty()) {
+                        Spacer(Modifier.height(20.dp))
+                        AvailableAppsGrid(
+                            bucketApps = bucketApps,
+                            accent = accent,
+                            columns = 3,
+                            onOpenApp = { openApp(context, it) },
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                SessionBottomControls(
+                    emergencyExitAvailable = emergencyExitAvailable,
+                    accent = accent,
+                    onRequestEmergencyExit = onRequestEmergencyExit,
+                    onOpenPhone = { DefaultCommunicationApps.openPhone(context) },
+                    onOpenMessages = { DefaultCommunicationApps.openMessages(context) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionHeaderTitle(
+    endsAtLabel: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = "FOCUSING",
+            style = TextStyle(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 4.sp,
+            ),
+            color = accent,
+        )
+        Text(
+            text = "Ends at $endsAtLabel",
+            style = TextStyle(fontSize = 12.sp),
+            color = Paper.copy(alpha = 0.6f),
+        )
+    }
+}
+
+@Composable
+private fun LifeBadge(emergencyExitAvailable: Boolean, accent: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .glass(14.dp, active = emergencyExitAvailable, accent = accent)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Default.Favorite,
+            contentDescription = "Emergency exit life",
+            tint = if (emergencyExitAvailable) Color(0xFFFF6B6B) else Color(0xFF666E7A),
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = if (emergencyExitAvailable) "Life 1" else "Life 0",
+            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            color = if (emergencyExitAvailable) Paper else Paper.copy(alpha = 0.45f),
+        )
+    }
+}
+
+@Composable
+private fun ExtendPill(
+    extendsUsed: Int,
+    maxExtends: Int,
+    accent: Color,
+    onExtend: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .glass(20.dp, active = extendsUsed < maxExtends, accent = accent)
+            .clickable(enabled = extendsUsed < maxExtends, onClick = onExtend)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    ) {
+        Text(
+            text = "+15 min",
+            style = TextStyle(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = if (extendsUsed < maxExtends) Paper else Paper.copy(alpha = 0.35f),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            for (i in 0 until maxExtends) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (i < extendsUsed) Paper.copy(alpha = 0.18f) else accent,
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvailableAppsGrid(
+    bucketApps: List<LaunchableApp>,
+    accent: Color,
+    columns: Int,
+    onOpenApp: (String) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Available apps",
+            modifier = Modifier.fillMaxWidth(),
+            color = accent,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            bucketApps.chunked(columns).forEach { rowApps ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowApps.forEach { app ->
+                        Row(
+                            Modifier
+                                .weight(1f)
+                                .glass(14.dp, accent = accent)
+                                .clickable { onOpenApp(app.packageName) }
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppIcon(app.packageName, 28.dp)
+                            Text(
+                                text = app.label,
+                                color = Paper,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    repeat(columns - rowApps.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -300,7 +377,82 @@ fun SessionScreen(
 }
 
 @Composable
-private fun FocusDial(active: ActiveBreak, style: WallpaperStyle, onExpired: () -> Unit) {
+private fun SessionBottomControls(
+    emergencyExitAvailable: Boolean,
+    accent: Color,
+    onRequestEmergencyExit: () -> Unit,
+    onOpenPhone: () -> Unit,
+    onOpenMessages: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        SlideToAction(
+            text = "SLIDE TO EXIT",
+            onAction = onRequestEmergencyExit,
+            accent = accent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                onClick = onOpenPhone,
+                shape = CircleShape,
+                color = Color.Transparent,
+                modifier = Modifier
+                    .size(48.dp)
+                    .glass(24.dp, accent = accent),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Call,
+                        contentDescription = "Phone",
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            Text(
+                text = if (emergencyExitAvailable) "Phone & Messages open" else "Life resets at midnight",
+                style = TextStyle(fontSize = 11.sp),
+                color = Paper.copy(alpha = 0.52f),
+            )
+
+            Surface(
+                onClick = onOpenMessages,
+                shape = CircleShape,
+                color = Color.Transparent,
+                modifier = Modifier
+                    .size(48.dp)
+                    .glass(24.dp, accent = accent),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = AppIcons.Messages,
+                        contentDescription = "Messages",
+                        tint = accent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusDial(
+    active: ActiveBreak,
+    style: WallpaperStyle,
+    onExpired: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val accent = style.accent
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -321,10 +473,7 @@ private fun FocusDial(active: ActiveBreak, style: WallpaperStyle, onExpired: () 
     val remaining = active.remainingMillis(now)
     val elapsedFraction = active.fractionElapsed(now)
     BoxWithConstraints(
-        Modifier
-            .sizeIn(minWidth = 152.dp, minHeight = 152.dp, maxWidth = 204.dp, maxHeight = 204.dp)
-            .aspectRatio(1f)
-            .glass(102.dp, accent = accent),
+        modifier.glass(102.dp, accent = accent),
         contentAlignment = Alignment.Center,
     ) {
         val dialWidth = maxWidth

@@ -38,4 +38,30 @@ class BreakStatsTest {
         assertEquals(40, sevenDays.last())
         assertEquals(40, sevenDays[4])
     }
+
+    @Test
+    fun streakAndTotalsCountOnlyCompletedSessionsForConsecutiveDays() {
+        val zone = ZoneId.of("UTC")
+        val today = LocalDate.of(2026, 12, 23)
+        fun epoch(daysAgo: Long, hour: Int = 12) =
+            today.minusDays(daysAgo).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val records = listOf(
+            BreakRecord(epoch(0), 25, completed = true),
+            BreakRecord(epoch(1), 30, completed = true),
+            BreakRecord(epoch(2), 15, completed = false), // early exit breaks streak
+            BreakRecord(epoch(4), 45, completed = true),
+            BreakRecord(epoch(5), 20, completed = true),
+            BreakRecord(epoch(6), 10, completed = true),
+        )
+
+        assertEquals(2, currentStreakDays(records, zone, today))
+        assertEquals(3, bestStreakDays(records, zone))
+        assertEquals(145, totalFocusMinutes(records))
+        assertEquals(5, completedSessionsCount(records))
+
+        // If today has no completed session yet, yesterday's streak still counts
+        val withoutToday = records.drop(1)
+        assertEquals(1, currentStreakDays(withoutToday, zone, today))
+    }
 }

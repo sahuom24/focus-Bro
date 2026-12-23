@@ -11,18 +11,16 @@ import androidx.core.app.NotificationManagerCompat
  * Optional Do Not Disturb support.
  *
  * Rules followed here:
- *  - Only ever act after the user has granted notification-policy access (special access, not a
- *    runtime permission).
- *  - Only turn filtering on when Do Not Disturb is currently **off**, so a mode the user set
- *    themselves is never overwritten.
- *  - Undo ourselves when the break ends.
- *
- * Note for targets >= Android 15 (API 35): an app can no longer flip the global DND state.
- * `setInterruptionFilter` becomes an app-attributed implicit Zen rule that the system combines with
- * other rules (most restrictive wins). That is another reason this app never assumes it owns DND
- * and keeps its own change strictly reversible.
+ *  - Only ever act after the user has granted notification-policy access.
+ *  - Suppresses distracting app notifications and visual popups (peek, status bar, badges)
+ *    while keeping phone calls and alarms reachable.
+ *  - Saves and restores any prior policy on API < 35, and cleanly clears this app's implicit
+ *    Zen rule on Android 15+.
  */
 object Interruptions {
+
+    @Volatile
+    private var savedPolicy: NotificationManager.Policy? = null
 
     /** True when the user has granted "Do Not Disturb access" to this app. */
     fun hasAccess(context: Context): Boolean = runCatching {
@@ -37,7 +35,7 @@ object Interruptions {
     }.getOrNull()
 
     /**
-     * Turns interruptions off for the duration of a break.
+     * Turns distracting notifications off for the duration of a break while keeping calls and alarms.
      *
      * @return true only when this call actually changed the filter, i.e. when [resume] must run.
      */
@@ -49,7 +47,18 @@ object Interruptions {
                 // The user already silenced the device (or another app did). Do not touch it.
                 false
             } else {
-                manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    savedPolicy = runCatching { manager.notificationPolicy }.getOrNull()
+                }
+                val appliedStrictPolicy = runCatching {
+                    manager.setNotificationPolicy(buildFocusPolicy())
+                    manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                    true
+                }.getOrDefault(false)
+
+                if (!appliedStrictPolicy) {
+                    manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
+                }
                 true
             }
         } catch (_: SecurityException) {
@@ -59,22 +68,57 @@ object Interruptions {
         }
     }
 
-    /** Restores normal notification filtering. Safe to call more than once. */
+    /** Restores normal notification filtering and any saved policy. Safe to call more than once. */
     fun resume(context: Context) {
         if (!hasAccess(context)) return
         try {
             val manager = notificationManager(context)
-            // On Android 15+, setInterruptionFilter only clears this app's implicit Zen rule.
-            // On older versions, only restore if it is still at the priority mode we set.
+            val filter = manager.currentInterruptionFilter
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM ||
-                manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY ||
+                filter == NotificationManager.INTERRUPTION_FILTER_ALARMS
             ) {
                 manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                    savedPolicy?.let { prior ->
+                        runCatching { manager.setNotificationPolicy(prior) }
+                    }
+                    savedPolicy = null
+                }
             }
         } catch (_: SecurityException) {
             // Access was revoked mid-break; nothing to restore and nothing to report.
         } catch (_: IllegalArgumentException) {
             // Same as above.
+        }
+    }
+
+    private fun buildFocusPolicy(): NotificationManager.Policy {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val categories = NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS or
+                NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+            val suppressedEffects = NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_STATUS_BAR or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_BADGE or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_AMBIENT or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_LIGHTS or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST
+            NotificationManager.Policy(
+                categories,
+                NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                NotificationManager.Policy.PRIORITY_SENDERS_STARRED,
+                suppressedEffects,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            val legacySuppressed = NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_ON or
+                NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_OFF
+            NotificationManager.Policy(
+                NotificationManager.Policy.PRIORITY_CATEGORY_CALLS,
+                NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                NotificationManager.Policy.PRIORITY_SENDERS_STARRED,
+                legacySuppressed,
+            )
         }
     }
 

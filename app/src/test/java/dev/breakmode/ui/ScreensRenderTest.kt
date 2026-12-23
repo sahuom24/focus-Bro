@@ -337,4 +337,38 @@ class ScreensRenderTest {
         compose.onNodeWithText("Chat").assertIsDisplayed()
         compose.onNodeWithText("Maps").assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "w844dp-h390dp-xhdpi")
+    fun sessionScreenAdaptsCleanlyInLandscapeMode() {
+        val now = System.currentTimeMillis()
+        compose.setContent {
+            BreakModeTheme {
+                SessionScreen(
+                    active = ActiveBreak(
+                        startedAtMillis = now - 10 * 60_000L,
+                        endsAtMillis = now + 20 * 60_000L,
+                        allowedPackages = setOf("com.example.app1", "com.example.app2"),
+                        requireUnlockToEnd = false,
+                        interruptionsPaused = true,
+                    ),
+                    wallpaper = Wallpaper.AURORA,
+                    allowedApps = (1..4).map { LaunchableApp("com.example.app$it", "App $it") },
+                    onExpired = {},
+                    onRequestEmergencyExit = {},
+                    emergencyExitAvailable = true,
+                    onExtend = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("FOCUSING").assertIsDisplayed()
+        compose.onNodeWithText("20:00").assertIsDisplayed()
+        compose.onNodeWithText("Life 1").assertIsDisplayed()
+        compose.onNodeWithText("+15 min").assertIsDisplayed()
+        compose.onNodeWithText("SLIDE TO EXIT").assertIsDisplayed()
+        val root = compose.onRoot().getBoundsInRoot()
+        val exit = compose.onNodeWithText("SLIDE TO EXIT").getBoundsInRoot()
+        assertTrue("Slide to exit must fit in landscape height: $exit (root $root)", exit.bottom <= root.bottom)
+    }
 }

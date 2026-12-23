@@ -104,11 +104,22 @@ fun BreakModeApp(viewModel: BreakViewModel) {
     var pendingForceEnd by rememberSaveable { mutableStateOf(false) }
     var showEssentialsOnboarding by rememberSaveable { mutableStateOf(false) }
     var showDndExplain by rememberSaveable { mutableStateOf(false) }
+    var pendingStartAfterDnd by rememberSaveable { mutableStateOf(false) }
     var showAccessibilityExplain by rememberSaveable { mutableStateOf(false) }
     var accessibilityDeclined by rememberSaveable { mutableStateOf(false) }
     var pendingStartOnDecline by rememberSaveable { mutableStateOf(false) }
     var pendingStartAfterNotif by rememberSaveable { mutableStateOf(false) }
     var askedNotificationPermission by rememberSaveable { mutableStateOf(false) }
+
+    val finishStartOrPromptDnd: () -> Unit = {
+        if (settings.pauseInterruptions && !dndAccess && !viewModel.hasAskedDndPrompt()) {
+            viewModel.markDndPromptShown()
+            pendingStartAfterDnd = true
+            showDndExplain = true
+        } else {
+            viewModel.startBreak()
+        }
+    }
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -116,7 +127,7 @@ fun BreakModeApp(viewModel: BreakViewModel) {
         viewModel.refreshAccess()
         if (pendingStartAfterNotif) {
             pendingStartAfterNotif = false
-            viewModel.startBreak()
+            finishStartOrPromptDnd()
         }
     }
 
@@ -132,7 +143,7 @@ fun BreakModeApp(viewModel: BreakViewModel) {
             pendingStartAfterNotif = true
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            viewModel.startBreak()
+            finishStartOrPromptDnd()
         }
     }
 
@@ -151,6 +162,10 @@ fun BreakModeApp(viewModel: BreakViewModel) {
         viewModel.refreshAccess()
         if (Interruptions.hasAccess(context)) {
             viewModel.setPauseInterruptions(true)
+        }
+        if (pendingStartAfterDnd) {
+            pendingStartAfterDnd = false
+            viewModel.startBreak()
         }
     }
 
@@ -288,6 +303,7 @@ fun BreakModeApp(viewModel: BreakViewModel) {
                 }
             },
             onRequireUnlock = viewModel::setRequireUnlock,
+            onAutoDisableAccessibility = viewModel::setAutoDisableAccessibility,
             onWallpaper = viewModel::setWallpaper,
             onClearHistory = viewModel::clearHistory,
             onRequestDndAccess = { showDndExplain = true },
@@ -356,25 +372,43 @@ fun BreakModeApp(viewModel: BreakViewModel) {
 
     if (showDndExplain) {
         AlertDialog(
-            onDismissRequest = { showDndExplain = false },
-            title = { Text("Allow Do Not Disturb access?") },
+            onDismissRequest = {
+                showDndExplain = false
+                if (pendingStartAfterDnd) {
+                    pendingStartAfterDnd = false
+                    viewModel.startBreak()
+                }
+            },
+            title = { Text("Silence notifications during focus?") },
             text = {
                 Text(
-                    "FocusBro only uses this to turn Do Not Disturb on when it is currently off, " +
-                        "and turns it back off when the session ends. Android asks you to grant this " +
-                        "in system settings, and you can revoke it there at any time.",
+                    "Grant Do Not Disturb access so FocusBro blocks distracting app notifications and pop-ups during focus while keeping phone calls and alarms reachable. Restored automatically when your session ends.",
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
                         showDndExplain = false
-                        Interruptions.accessSettingsIntent(context)?.let(dndSettingsLauncher::launch)
+                        val intent = Interruptions.accessSettingsIntent(context)
+                        if (intent != null) {
+                            dndSettingsLauncher.launch(intent)
+                        } else if (pendingStartAfterDnd) {
+                            pendingStartAfterDnd = false
+                            viewModel.startBreak()
+                        }
                     },
-                ) { Text("Open settings") }
+                ) { Text("Allow Do Not Disturb") }
             },
             dismissButton = {
-                TextButton(onClick = { showDndExplain = false }) { Text("Not now") }
+                TextButton(
+                    onClick = {
+                        showDndExplain = false
+                        if (pendingStartAfterDnd) {
+                            pendingStartAfterDnd = false
+                            viewModel.startBreak()
+                        }
+                    },
+                ) { Text("Not now") }
             },
         )
     }

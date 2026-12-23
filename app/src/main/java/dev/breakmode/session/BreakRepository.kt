@@ -56,6 +56,12 @@ class BreakRepository private constructor(context: Context) {
         _needsEssentialsOnboarding.value = false
     }
 
+    fun hasAskedDndPrompt(): Boolean = prefs.getBoolean(KEY_DND_PROMPT_SHOWN, false)
+
+    fun markDndPromptShown() {
+        prefs.edit().putBoolean(KEY_DND_PROMPT_SHOWN, true).apply()
+    }
+
     fun isEmergencyExitAvailable(): Boolean {
         val lastUsedDate = prefs.getString(KEY_LAST_EMERGENCY_EXIT_DATE, null)
         return lastUsedDate != currentDateProvider()
@@ -79,6 +85,7 @@ class BreakRepository private constructor(context: Context) {
             .putStringSet(KEY_ALLOWED, updated.allowedPackages)
             .putBoolean(KEY_PAUSE, updated.pauseInterruptions)
             .putBoolean(KEY_UNLOCK, updated.requireUnlockToEnd)
+            .putBoolean(KEY_AUTO_DISABLE_ACCESSIBILITY, updated.autoDisableAccessibility)
             .putString(KEY_WALLPAPER, updated.wallpaper.name)
             .putString(KEY_SELECTED_BUCKET, updated.selectedBucketId ?: "")
             .apply()
@@ -400,8 +407,9 @@ class BreakRepository private constructor(context: Context) {
         return BreakSettings(
             minutes = prefs.getInt(KEY_MINUTES, 30).coerceIn(5, BreakSettings.MAX_DURATION_MINUTES),
             allowedPackages = prefs.getStringSet(KEY_ALLOWED, emptySet()).orEmpty().toSet(),
-            pauseInterruptions = prefs.getBoolean(KEY_PAUSE, false),
+            pauseInterruptions = prefs.getBoolean(KEY_PAUSE, true),
             requireUnlockToEnd = prefs.getBoolean(KEY_UNLOCK, false),
+            autoDisableAccessibility = prefs.getBoolean(KEY_AUTO_DISABLE_ACCESSIBILITY, false),
             wallpaper = wallpaper,
             buckets = readBuckets(),
             selectedBucketId = rawSelectedBucket,
@@ -585,6 +593,8 @@ class BreakRepository private constructor(context: Context) {
         private const val KEY_HISTORY = "history"
         private const val KEY_LAST_EMERGENCY_EXIT_DATE = "last_emergency_exit_date"
         private const val KEY_ESSENTIALS_PROMPT_SHOWN = "essentials_prompt_shown"
+        private const val KEY_DND_PROMPT_SHOWN = "dnd_prompt_shown"
+        private const val KEY_AUTO_DISABLE_ACCESSIBILITY = "auto_disable_accessibility"
 
         @Volatile
         private var instance: BreakRepository? = null

@@ -105,6 +105,7 @@ fun SetupScreen(
     onToggleSchedule: (String, Boolean) -> Unit,
     onPauseInterruptions: (Boolean) -> Unit,
     onRequireUnlock: (Boolean) -> Unit,
+    onAutoDisableAccessibility: (Boolean) -> Unit = {},
     onWallpaper: (Wallpaper) -> Unit,
     onClearHistory: () -> Unit = {},
     onRequestDndAccess: () -> Unit,
@@ -144,6 +145,7 @@ fun SetupScreen(
                 when (selectedTab) {
                     AppTab.TIMER -> MainTimerTab(
                         settings = settings,
+                        history = history,
                         apps = apps,
                         justFinishedMinutes = justFinishedMinutes,
                         onDismissFinished = onDismissFinished,
@@ -188,6 +190,7 @@ fun SetupScreen(
                         onClearHistory = onClearHistory,
                         onPauseInterruptions = onPauseInterruptions,
                         onRequireUnlock = onRequireUnlock,
+                        onAutoDisableAccessibility = onAutoDisableAccessibility,
                         onRequestDndAccess = onRequestDndAccess,
                         onRequestAccessibilityAccess = onRequestAccessibilityAccess,
                         onOpenAccessibilityDisclosure = onOpenAccessibilityDisclosure,
@@ -391,6 +394,7 @@ fun SetupScreen(
 @Composable
 private fun MainTimerTab(
     settings: BreakSettings,
+    history: List<BreakRecord>,
     apps: List<LaunchableApp>,
     justFinishedMinutes: Int?,
     onDismissFinished: () -> Unit,
@@ -404,6 +408,9 @@ private fun MainTimerTab(
     val activeBucket = settings.buckets.firstOrNull { it.id == settings.selectedBucketId }
     val wallpaperStyle = settings.wallpaper.style()
     var duration by remember(settings.minutes) { mutableIntStateOf(settings.minutes) }
+    val today = LocalDate.now()
+    val streak = remember(history, today) { currentStreakDays(history, today = today) }
+    val todayMin = remember(history, today) { todayMinutes(history) }
 
     Column(
         modifier = Modifier
@@ -419,7 +426,7 @@ private fun MainTimerTab(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = "FOCUSBRO",
                     color = colors.primary,
@@ -433,6 +440,18 @@ private fun MainTimerTab(
                     fontWeight = FontWeight.Medium,
                     letterSpacing = (-1.4).sp,
                 )
+                if (streak > 0 || todayMin > 0) {
+                    Spacer(Modifier.height(4.dp))
+                    val summary = buildList {
+                        if (streak > 0) add("${streak}d streak")
+                        if (todayMin > 0) add("${formatMinutes(todayMin)} today")
+                    }.joinToString(" · ")
+                    Text(
+                        text = summary,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
             if (activeBucket != null) {
                 BucketEmblem(activeBucket.id, Modifier.size(44.dp))
@@ -758,6 +777,7 @@ private fun SettingsPageTab(
     onClearHistory: () -> Unit,
     onPauseInterruptions: (Boolean) -> Unit,
     onRequireUnlock: (Boolean) -> Unit,
+    onAutoDisableAccessibility: (Boolean) -> Unit,
     onRequestDndAccess: () -> Unit,
     onRequestAccessibilityAccess: () -> Unit,
     onOpenAccessibilityDisclosure: () -> Unit,
@@ -785,10 +805,15 @@ private fun SettingsPageTab(
 
         Spacer(Modifier.height(20.dp))
 
-        if (history.isNotEmpty()) {
-            StatsCard(history = history, onClearHistory = onClearHistory)
-            Spacer(Modifier.height(20.dp))
-        }
+        Text(
+            text = "FOCUS DASHBOARD",
+            style = MaterialTheme.typography.labelSmall,
+            letterSpacing = 1.4.sp,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        StatsCard(history = history, onClearHistory = onClearHistory)
+        Spacer(Modifier.height(22.dp))
 
         // Focus Screen Wallpaper Picker
         Text(
@@ -838,13 +863,19 @@ private fun SettingsPageTab(
             SettingRow(
                 title = "App restriction (Accessibility)",
                 subtitle = when {
-                    accessibilityAccess -> "Active — detects unselected apps while Settings stays open."
+                    accessibilityAccess -> "Active only during focus sessions; UPI apps stay excluded."
                     else -> "Optional — tap to review Accessibility disclosure."
                 },
                 subtitleIsWarning = !accessibilityAccess,
                 checked = accessibilityAccess,
                 onCheckedChange = { onRequestAccessibilityAccess() },
                 onRowClick = onRequestAccessibilityAccess,
+            )
+            SettingRow(
+                title = "Banking-safe auto-off",
+                subtitle = "Turn Accessibility off when a session ends so UPI/banking apps never warn outside focus.",
+                checked = settings.autoDisableAccessibility,
+                onCheckedChange = onAutoDisableAccessibility,
             )
             SettingRow(
                 title = "Require unlock to end",
@@ -1005,6 +1036,10 @@ private fun StatsCard(history: List<BreakRecord>, onClearHistory: () -> Unit) {
     val today = LocalDate.now()
     val lastSeven = remember(history, today) { lastSevenDays(history) }
     val todayMin = remember(history, today) { todayMinutes(history) }
+    val streak = remember(history, today) { currentStreakDays(history, today = today) }
+    val bestStreak = remember(history) { bestStreakDays(history) }
+    val totalMin = remember(history) { totalFocusMinutes(history) }
+    val completed = remember(history) { completedSessionsCount(history) }
     val maxDay = (lastSeven.maxOrNull() ?: 0).coerceAtLeast(60)
     var showClearConfirm by remember { mutableStateOf(false) }
 
@@ -1013,96 +1048,114 @@ private fun StatsCard(history: List<BreakRecord>, onClearHistory: () -> Unit) {
             .fillMaxWidth()
             .glass(22.dp)
             .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column {
-                Text(
-                    text = "TODAY",
-                    style = MaterialTheme.typography.labelSmall,
-                    letterSpacing = 1.4.sp,
-                    color = colors.onSurfaceVariant,
-                )
-                Text(
-                    text = formatMinutes(todayMin),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.primary,
-                )
+            DashboardMetricTile(
+                label = "STREAK",
+                value = "${streak}d",
+                footnote = if (bestStreak > 0) "Best ${bestStreak}d" else "Start today",
+                highlight = streak > 0,
+                modifier = Modifier.weight(1f),
+            )
+            DashboardMetricTile(
+                label = "TODAY",
+                value = formatMinutes(todayMin),
+                footnote = if (todayMin > 0) "Focused" else "No time yet",
+                highlight = todayMin > 0,
+                modifier = Modifier.weight(1f),
+            )
+            DashboardMetricTile(
+                label = "TOTAL",
+                value = formatMinutes(totalMin),
+                footnote = if (history.isNotEmpty()) "$completed/${history.size} done" else "0 sessions",
+                highlight = false,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (history.isEmpty()) {
+            Text(
+                text = "Complete your first focus session to track streaks and daily totals.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        } else {
+            // 7-day Bar chart (bars grow inside a weighted Box so day labels never clip)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                val dayLabels = listOf("6d", "5d", "4d", "3d", "2d", "Yest", "Today")
+                lastSeven.forEachIndexed { i, mins ->
+                    val fraction = (mins.toFloat() / maxDay).coerceIn(0.08f, 1f)
+                    val isToday = i == 6
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom,
+                            ) {
+                                if (mins > 0) {
+                                    Text(
+                                        text = "${mins}m",
+                                        style = TextStyle(fontSize = 10.sp),
+                                        color = if (isToday) colors.primary else colors.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(20.dp)
+                                        .fillMaxHeight(fraction * 0.78f)
+                                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                        .background(
+                                            if (isToday) colors.primary else colors.surfaceVariant,
+                                        ),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = dayLabels[i],
+                            style = TextStyle(fontSize = 11.sp),
+                            color = if (isToday) colors.onBackground else colors.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-            Column(horizontalAlignment = Alignment.End) {
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "${history.size} sessions",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Last 7 days",
+                    style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceVariant,
                 )
                 TextButton(
                     onClick = { showClearConfirm = true },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("Clear", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        // 7-day Bar chart (bars grow inside a weighted Box so day labels never clip)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(104.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            val dayLabels = listOf("6d", "5d", "4d", "3d", "2d", "Yest", "Today")
-            lastSeven.forEachIndexed { i, mins ->
-                val fraction = (mins.toFloat() / maxDay).coerceIn(0.08f, 1f)
-                val isToday = i == 6
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.BottomCenter,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            if (mins > 0) {
-                                Text(
-                                    text = "${mins}m",
-                                    style = TextStyle(fontSize = 10.sp),
-                                    color = if (isToday) colors.primary else colors.onSurfaceVariant,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(20.dp)
-                                    .fillMaxHeight(fraction * 0.78f)
-                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                    .background(
-                                        if (isToday) colors.primary else colors.surfaceVariant,
-                                    ),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = dayLabels[i],
-                        style = TextStyle(fontSize = 11.sp),
-                        color = if (isToday) colors.onBackground else colors.onSurfaceVariant,
-                    )
+                    Text("Clear history", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -1112,7 +1165,7 @@ private fun StatsCard(history: List<BreakRecord>, onClearHistory: () -> Unit) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text("Clear focus history?") },
-            text = { Text("This removes your saved session history from this device.") },
+            text = { Text("This removes your saved session history and streak from this device.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -1124,6 +1177,42 @@ private fun StatsCard(history: List<BreakRecord>, onClearHistory: () -> Unit) {
             dismissButton = {
                 TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
             },
+        )
+    }
+}
+
+@Composable
+private fun DashboardMetricTile(
+    label: String,
+    value: String,
+    footnote: String,
+    highlight: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .glass(16.dp, active = highlight)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = TextStyle(fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold),
+            color = colors.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Bold,
+            color = if (highlight) colors.primary else colors.onSurface,
+            maxLines = 1,
+        )
+        Text(
+            text = footnote,
+            style = TextStyle(fontSize = 11.sp),
+            color = colors.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }
