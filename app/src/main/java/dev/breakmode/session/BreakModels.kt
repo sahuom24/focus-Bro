@@ -11,6 +11,46 @@ enum class Wallpaper(val title: String) {
     AURORA("Aurora"),
 }
 
+/** Focus session mode. */
+enum class FocusMode(val title: String) {
+    TIMER("Timer"),
+    POMODORO("Pomodoro"),
+    STOPWATCH("Stopwatch"),
+}
+
+/** Built-in Pomodoro cycle presets. */
+enum class PomodoroPreset(
+    val title: String,
+    val focusMinutes: Int,
+    val breakMinutes: Int,
+    val rounds: Int,
+) {
+    CLASSIC("Classic", 25, 5, 4),
+    DEEP("Deep", 50, 10, 3),
+    QUICK("Quick", 15, 3, 4),
+}
+
+/** Study task priority. */
+enum class TaskPriority(val title: String) {
+    HIGH("High"),
+    MEDIUM("Medium"),
+    LOW("Low"),
+}
+
+/**
+ * A study or focus task that tracks accumulated focus minutes locally.
+ */
+data class StudyTask(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val targetMinutes: Int = 60,
+    val loggedMinutes: Int = 0,
+    val priority: TaskPriority = TaskPriority.MEDIUM,
+    val bucketId: String? = "study",
+    val completed: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+
 /**
  * An app bucket holding up to 6 allowed apps for a specific focus mode.
  */
@@ -78,11 +118,18 @@ data class FocusSchedule(
 /** Everything the user configures before starting a break. Persisted in a private prefs file. */
 data class BreakSettings(
     val minutes: Int = 30,
+    val focusMode: FocusMode = FocusMode.TIMER,
+    val pomodoroFocusMinutes: Int = 25,
+    val pomodoroBreakMinutes: Int = 5,
+    val pomodoroRounds: Int = 4,
+    val pomodoroAutoStartBreaks: Boolean = true,
+    val dailyGoalMinutes: Int = 240,
+    val selectedTaskId: String? = null,
     /** Packages kept available during a break. Empty means "nothing but the break screen". */
     val allowedPackages: Set<String> = emptySet(),
     val pauseInterruptions: Boolean = true,
     val requireUnlockToEnd: Boolean = false,
-    val autoDisableAccessibility: Boolean = false,
+    val autoDisableAccessibility: Boolean = true,
     val wallpaper: Wallpaper = Wallpaper.NIGHT,
     val buckets: List<AppBucket> = defaultBuckets(),
     val selectedBucketId: String? = "default",
@@ -106,10 +153,10 @@ data class BreakSettings(
 }
 
 /**
- * A break that is currently running.
+ * A focus session (or Pomodoro phase) that is currently running.
  *
- * The remaining time is always derived from [endsAtMillis] instead of being decremented by a
- * ticker, so the countdown stays correct after screen-off, process death or a device reboot.
+ * The remaining/elapsed time is always derived from timestamps instead of being decremented by a
+ * ticker, so the countdown stays accurate after screen-off, process death or a device reboot.
  */
 data class ActiveBreak(
     val startedAtMillis: Long,
@@ -119,25 +166,47 @@ data class ActiveBreak(
     /** True when this app actually changed the interruption filter and must undo it later. */
     val interruptionsPaused: Boolean,
     val extendsUsed: Int = 0,
+    val mode: FocusMode = FocusMode.TIMER,
+    val isBreakPhase: Boolean = false,
+    val pomodoroRound: Int = 1,
+    val pomodoroTotalRounds: Int = 1,
+    val pomodoroFocusMinutes: Int = 25,
+    val pomodoroBreakMinutes: Int = 5,
+    val pomodoroAutoAdvance: Boolean = true,
+    val taskId: String? = null,
+    val taskTitle: String? = null,
 ) {
     companion object {
         const val MAX_EXTENDS = 4
+        const val STOPWATCH_SENTINEL_END = Long.MAX_VALUE
     }
 
-    val totalMillis: Long get() = (endsAtMillis - startedAtMillis).coerceAtLeast(1L)
+    val isStopwatch: Boolean get() = mode == FocusMode.STOPWATCH
+
+    val totalMillis: Long
+        get() = if (isStopwatch) 0L else (endsAtMillis - startedAtMillis).coerceAtLeast(1L)
+
+    fun elapsedMillis(now: Long = System.currentTimeMillis()): Long =
+        (now - startedAtMillis).coerceAtLeast(0L)
 
     fun remainingMillis(now: Long = System.currentTimeMillis()): Long =
-        (endsAtMillis - now).coerceAtLeast(0L)
+        if (isStopwatch) 0L else (endsAtMillis - now).coerceAtLeast(0L)
 
-    fun isOver(now: Long = System.currentTimeMillis()): Boolean = now >= endsAtMillis
+    fun isOver(now: Long = System.currentTimeMillis()): Boolean =
+        !isStopwatch && now >= endsAtMillis
 
     fun fractionElapsed(now: Long = System.currentTimeMillis()): Float =
-        ((now - startedAtMillis).toFloat() / totalMillis.toFloat()).coerceIn(0f, 1f)
+        if (isStopwatch) {
+            ((elapsedMillis(now) % 3_600_000L).toFloat() / 3_600_000f).coerceIn(0f, 1f)
+        } else {
+            ((now - startedAtMillis).toFloat() / totalMillis.toFloat()).coerceIn(0f, 1f)
+        }
 }
 
-/** One finished break, kept for the on-device summary. */
+/** One finished focus session, kept for the on-device summary. */
 data class BreakRecord(
     val endedAtMillis: Long,
     val minutes: Int,
     val completed: Boolean,
+    val taskId: String? = null,
 )

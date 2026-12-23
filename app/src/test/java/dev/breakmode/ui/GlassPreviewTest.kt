@@ -44,7 +44,7 @@ class GlassPreviewTest {
 
     @Test fun gallery() {
         capture("Home")
-        for (page in listOf("Apps", "Schedule", "Settings")) {
+        for (page in listOf("Tasks", "Apps", "Plan", "Stats")) {
             compose.onNodeWithText(page).performClick()
             capture(page)
         }

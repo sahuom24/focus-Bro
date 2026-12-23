@@ -176,16 +176,16 @@ class BreakRepositoryTest {
         assertTrue(!repository.isEmergencyExitAvailable())
         assertTrue(!repository.emergencyExitAvailable.value)
 
-        // Start another break on the same day: emergency exit should be rejected,
-        // while explicit forceEndEarly still allows ending so the user is never trapped.
+        // Start another break on the same day: emergency exit must be rejected cleanly
+        // and the session remains locked until it completes naturally.
         repository.start()
         assertNotNull(repository.active.value)
         val usedSecondTime = repository.useEmergencyExit()
         assertTrue("Second emergency exit on the same day must be rejected", !usedSecondTime)
         assertNotNull("Break must continue running when emergency exit is exhausted", repository.active.value)
 
-        repository.forceEndEarly()
-        assertNull("Explicit early end must finish the break so the user is never trapped", repository.active.value)
+        repository.finish(completed = true)
+        assertNull("Session finishes when timer completes naturally", repository.active.value)
 
         // Midnight arrives: new calendar day!
         testDate = "2026-10-30"

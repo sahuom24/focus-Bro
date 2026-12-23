@@ -1,7 +1,5 @@
 package dev.breakmode.ui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,12 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,23 +49,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.breakmode.apps.LaunchableApp
 import dev.breakmode.session.AppBucket
 import dev.breakmode.session.BreakRecord
 import dev.breakmode.session.BreakSettings
+import dev.breakmode.session.FocusMode
 import dev.breakmode.session.FocusSchedule
+import dev.breakmode.session.PomodoroPreset
+import dev.breakmode.session.StudyTask
 import dev.breakmode.session.Wallpaper
 import dev.breakmode.ui.components.RoutinesBlockItView
 import java.time.LocalDate
@@ -79,15 +72,17 @@ import kotlin.math.roundToInt
 
 enum class AppTab(val title: String) {
     TIMER("Home"),
+    TASKS("Tasks"),
     BUCKETS("Apps"),
-    SCHEDULE("Schedule"),
-    SETTINGS("Settings"),
+    SCHEDULE("Plan"),
+    STATS("Stats"),
 }
 
 @Composable
 fun SetupScreen(
     settings: BreakSettings,
     history: List<BreakRecord>,
+    tasks: List<StudyTask> = emptyList(),
     apps: List<LaunchableApp> = emptyList(),
     dndAccess: Boolean,
     accessibilityAccess: Boolean,
@@ -96,6 +91,16 @@ fun SetupScreen(
     onDismissFinished: () -> Unit,
     onStart: () -> Unit,
     onMinutes: (Int) -> Unit,
+    onFocusMode: (FocusMode) -> Unit = {},
+    onApplyPomodoroPreset: (PomodoroPreset) -> Unit = {},
+    onPomodoroConfig: (Int, Int, Int, Boolean) -> Unit = { _, _, _, _ -> },
+    onPomodoroAutoBreaks: (Boolean) -> Unit = {},
+    onSetDailyGoal: (Int) -> Unit = {},
+    onSelectTask: (String?) -> Unit = {},
+    onAddTask: (StudyTask) -> Unit = {},
+    onUpdateTask: (StudyTask) -> Unit = {},
+    onDeleteTask: (String) -> Unit = {},
+    onToggleTaskCompleted: (String) -> Unit = {},
     onOpenBucketPicker: (String) -> Unit,
     onSelectBucket: (String?) -> Unit,
     onRenameBucket: (String, String) -> Unit,
@@ -116,11 +121,13 @@ fun SetupScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.TIMER) }
+    var showSettingsScreen by rememberSaveable { mutableStateOf(false) }
     var renameBucketTarget by remember { mutableStateOf<AppBucket?>(null) }
     var renameText by remember { mutableStateOf("") }
     var showSelectBucketPrompt by remember { mutableStateOf(false) }
     var showCustomMinutesDialog by remember { mutableStateOf(false) }
     var customMinutesInput by remember { mutableStateOf(settings.minutes.toString()) }
+    var showCustomPomodoroDialog by remember { mutableStateOf(false) }
 
     val handleStartClick = {
         if (settings.selectedBucketId == null && settings.buckets.isNotEmpty()) {
@@ -128,6 +135,27 @@ fun SetupScreen(
         } else {
             onStart()
         }
+    }
+
+    if (showSettingsScreen) {
+        SettingsScreen(
+            settings = settings,
+            dndAccess = dndAccess,
+            accessibilityAccess = accessibilityAccess,
+            notificationsEnabled = notificationsEnabled,
+            onBack = { showSettingsScreen = false },
+            onSetDailyGoal = onSetDailyGoal,
+            onWallpaper = onWallpaper,
+            onPauseInterruptions = onPauseInterruptions,
+            onRequireUnlock = onRequireUnlock,
+            onAutoDisableAccessibility = onAutoDisableAccessibility,
+            onRequestDndAccess = onRequestDndAccess,
+            onRequestAccessibilityAccess = onRequestAccessibilityAccess,
+            onOpenAccessibilityDisclosure = onOpenAccessibilityDisclosure,
+            onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+            onOpenNotificationSettings = onOpenNotificationSettings,
+        )
+        return
     }
 
     Box(
@@ -146,17 +174,45 @@ fun SetupScreen(
                     AppTab.TIMER -> MainTimerTab(
                         settings = settings,
                         history = history,
+                        tasks = tasks,
                         apps = apps,
                         justFinishedMinutes = justFinishedMinutes,
                         onDismissFinished = onDismissFinished,
                         onMinutes = onMinutes,
+                        onFocusMode = onFocusMode,
+                        onApplyPomodoroPreset = onApplyPomodoroPreset,
+                        onPomodoroAutoBreaks = onPomodoroAutoBreaks,
+                        onOpenCustomPomodoro = { showCustomPomodoroDialog = true },
                         onSelectBucket = onSelectBucket,
                         onEditBucket = onOpenBucketPicker,
+                        onOpenTasksTab = { selectedTab = AppTab.TASKS },
+                        onClearSelectedTask = { onSelectTask(null) },
                         onOpenCustom = {
                             customMinutesInput = settings.minutes.toString()
                             showCustomMinutesDialog = true
                         },
+                        onOpenSettings = { showSettingsScreen = true },
                         onStart = handleStartClick,
+                    )
+
+                    AppTab.TASKS -> TasksTab(
+                        tasks = tasks,
+                        buckets = settings.buckets,
+                        selectedTaskId = settings.selectedTaskId,
+                        onSelectTask = onSelectTask,
+                        onAddTask = onAddTask,
+                        onUpdateTask = onUpdateTask,
+                        onDeleteTask = onDeleteTask,
+                        onToggleCompleted = onToggleTaskCompleted,
+                        onFocusTask = { task ->
+                            onSelectTask(task.id)
+                            if (task.bucketId != null) {
+                                onSelectBucket(task.bucketId)
+                            }
+                            selectedTab = AppTab.TIMER
+                            handleStartClick()
+                        },
+                        onOpenSettings = { showSettingsScreen = true },
                     )
 
                     AppTab.BUCKETS -> BucketsPageTab(
@@ -169,6 +225,7 @@ fun SetupScreen(
                             renameBucketTarget = bucket
                             renameText = bucket.name
                         },
+                        onOpenSettings = { showSettingsScreen = true },
                     )
 
                     AppTab.SCHEDULE -> RoutinesBlockItView(
@@ -180,79 +237,65 @@ fun SetupScreen(
                         onToggleSchedule = onToggleSchedule,
                     )
 
-                    AppTab.SETTINGS -> SettingsPageTab(
+                    AppTab.STATS -> StatsTab(
                         history = history,
                         settings = settings,
-                        dndAccess = dndAccess,
-                        accessibilityAccess = accessibilityAccess,
-                        notificationsEnabled = notificationsEnabled,
-                        onWallpaper = onWallpaper,
+                        onSetDailyGoal = onSetDailyGoal,
                         onClearHistory = onClearHistory,
-                        onPauseInterruptions = onPauseInterruptions,
-                        onRequireUnlock = onRequireUnlock,
-                        onAutoDisableAccessibility = onAutoDisableAccessibility,
-                        onRequestDndAccess = onRequestDndAccess,
-                        onRequestAccessibilityAccess = onRequestAccessibilityAccess,
-                        onOpenAccessibilityDisclosure = onOpenAccessibilityDisclosure,
-                        onOpenPrivacyPolicy = onOpenPrivacyPolicy,
-                        onOpenNotificationSettings = onOpenNotificationSettings,
+                        onOpenSettings = { showSettingsScreen = true },
                     )
                 }
             }
 
-            // Floating liquid-glass bottom navigation bar
+            // Floating liquid-glass bottom navigation bar (5 short single-word tabs)
             NavigationBar(
                 containerColor = Color.Transparent,
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .fillMaxWidth()
                     .glass(32.dp),
             ) {
+                val navColors = NavigationBarItemDefaults.colors(
+                    indicatorColor = colors.primary.copy(alpha = 0.18f),
+                    selectedIconColor = colors.primary,
+                    selectedTextColor = colors.primary,
+                )
                 NavigationBarItem(
                     selected = selectedTab == AppTab.TIMER,
                     onClick = { selectedTab = AppTab.TIMER },
                     icon = { Icon(AppIcons.Timer, contentDescription = "Home") },
-                    label = { Text("Home") },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.18f),
-                        selectedIconColor = colors.primary,
-                        selectedTextColor = colors.primary,
-                    ),
+                    label = { Text("Home", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                    colors = navColors,
+                )
+                NavigationBarItem(
+                    selected = selectedTab == AppTab.TASKS,
+                    onClick = { selectedTab = AppTab.TASKS },
+                    icon = { Icon(AppIcons.Tasks, contentDescription = "Tasks") },
+                    label = { Text("Tasks", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                    colors = navColors,
                 )
                 NavigationBarItem(
                     selected = selectedTab == AppTab.BUCKETS,
                     onClick = { selectedTab = AppTab.BUCKETS },
                     icon = { Icon(AppIcons.Buckets, contentDescription = "Apps") },
-                    label = { Text("Apps") },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.18f),
-                        selectedIconColor = colors.primary,
-                        selectedTextColor = colors.primary,
-                    ),
+                    label = { Text("Apps", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                    colors = navColors,
                 )
                 NavigationBarItem(
                     selected = selectedTab == AppTab.SCHEDULE,
                     onClick = { selectedTab = AppTab.SCHEDULE },
-                    icon = { Icon(AppIcons.Schedule, contentDescription = "Schedule") },
-                    label = { Text("Schedule") },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.18f),
-                        selectedIconColor = colors.primary,
-                        selectedTextColor = colors.primary,
-                    ),
+                    icon = { Icon(AppIcons.Schedule, contentDescription = "Plan") },
+                    label = { Text("Plan", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                    colors = navColors,
                 )
                 NavigationBarItem(
-                    selected = selectedTab == AppTab.SETTINGS,
-                    onClick = { selectedTab = AppTab.SETTINGS },
-                    icon = { Icon(AppIcons.Settings, contentDescription = "Settings") },
-                    label = { Text("Settings") },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primary.copy(alpha = 0.18f),
-                        selectedIconColor = colors.primary,
-                        selectedTextColor = colors.primary,
-                    ),
+                    selected = selectedTab == AppTab.STATS,
+                    onClick = { selectedTab = AppTab.STATS },
+                    icon = { Icon(AppIcons.Analysis, contentDescription = "Stats") },
+                    label = { Text("Stats", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                    colors = navColors,
                 )
             }
         }
@@ -388,6 +431,20 @@ fun SetupScreen(
             },
         )
     }
+
+    if (showCustomPomodoroDialog) {
+        CustomPomodoroDialog(
+            initialWork = settings.pomodoroFocusMinutes,
+            initialBreak = settings.pomodoroBreakMinutes,
+            initialRounds = settings.pomodoroRounds,
+            initialAuto = settings.pomodoroAutoStartBreaks,
+            onDismiss = { showCustomPomodoroDialog = false },
+            onSave = { w, b, r, a ->
+                onPomodoroConfig(w, b, r, a)
+                showCustomPomodoroDialog = false
+            },
+        )
+    }
 }
 
 // ---------------------------------------------------------------- TAB 1: HOME
@@ -395,17 +452,26 @@ fun SetupScreen(
 private fun MainTimerTab(
     settings: BreakSettings,
     history: List<BreakRecord>,
+    tasks: List<StudyTask>,
     apps: List<LaunchableApp>,
     justFinishedMinutes: Int?,
     onDismissFinished: () -> Unit,
     onMinutes: (Int) -> Unit,
+    onFocusMode: (FocusMode) -> Unit,
+    onApplyPomodoroPreset: (PomodoroPreset) -> Unit,
+    onPomodoroAutoBreaks: (Boolean) -> Unit,
+    onOpenCustomPomodoro: () -> Unit,
     onSelectBucket: (String?) -> Unit,
     onEditBucket: (String) -> Unit,
+    onOpenTasksTab: () -> Unit,
+    onClearSelectedTask: () -> Unit,
     onOpenCustom: () -> Unit,
+    onOpenSettings: () -> Unit,
     onStart: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val activeBucket = settings.buckets.firstOrNull { it.id == settings.selectedBucketId }
+    val selectedTask = tasks.firstOrNull { it.id == settings.selectedTaskId && !it.completed }
     val wallpaperStyle = settings.wallpaper.style()
     var duration by remember(settings.minutes) { mutableIntStateOf(settings.minutes) }
     val today = LocalDate.now()
@@ -417,7 +483,7 @@ private fun MainTimerTab(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.height(8.dp))
 
@@ -444,7 +510,7 @@ private fun MainTimerTab(
                     Spacer(Modifier.height(4.dp))
                     val summary = buildList {
                         if (streak > 0) add("${streak}d streak")
-                        if (todayMin > 0) add("${formatMinutes(todayMin)} today")
+                        if (todayMin > 0) add("${formatMinutes(todayMin)} / ${formatMinutes(settings.dailyGoalMinutes)}")
                     }.joinToString(" · ")
                     Text(
                         text = summary,
@@ -453,9 +519,7 @@ private fun MainTimerTab(
                     )
                 }
             }
-            if (activeBucket != null) {
-                BucketEmblem(activeBucket.id, Modifier.size(44.dp))
-            }
+            SettingsIconButton(onOpenSettings)
         }
 
         if (justFinishedMinutes != null) {
@@ -475,7 +539,7 @@ private fun MainTimerTab(
                         color = wallpaperStyle.accent,
                     )
                     Text(
-                        text = "${formatMinutes(justFinishedMinutes)} unplugged.",
+                        text = "${formatMinutes(justFinishedMinutes)} focused.",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -491,84 +555,260 @@ private fun MainTimerTab(
             }
         }
 
-        // Hero duration glass card
-        Column(
+        // Study Task tag pill
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .glass(28.dp, active = true)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .glass(16.dp, active = selectedTask != null)
+                .clickable(onClick = onOpenTasksTab)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = if (selectedTask != null) selectedTask.title else "Attach a study task",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = if (selectedTask != null) colors.onSurface else colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (selectedTask != null) {
                     Text(
-                        text = "DURATION",
+                        text = "${formatMinutes(selectedTask.loggedMinutes)} / ${formatMinutes(selectedTask.targetMinutes)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.primary,
+                    )
+                }
+            }
+            if (selectedTask != null) {
+                IconButton(onClick = onClearSelectedTask, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear task", tint = colors.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                }
+            } else {
+                Text("Tasks →", style = MaterialTheme.typography.labelMedium, color = colors.primary, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Mode switcher: Timer | Pomodoro | Stopwatch
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .glass(20.dp)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FocusMode.entries.forEach { mode ->
+                val selected = settings.focusMode == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .then(if (selected) Modifier.glass(16.dp, active = true) else Modifier)
+                        .clickable { onFocusMode(mode) }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = mode.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) colors.primary else colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        when (settings.focusMode) {
+            FocusMode.TIMER -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glass(28.dp, active = true)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = "DURATION",
+                                color = colors.onSurfaceVariant,
+                                letterSpacing = 1.4.sp,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = formatMinutes(duration),
+                                color = colors.onSurface,
+                                style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surfaceVariant.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onOpenCustom),
+                        ) {
+                            Text(
+                                text = "Custom",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+
+                    Slider(
+                        value = duration.toFloat(),
+                        onValueChange = { duration = it.roundToInt() },
+                        onValueChangeFinished = { onMinutes(duration) },
+                        valueRange = 5f..BreakSettings.MAX_DURATION_MINUTES.toFloat(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = "Focus duration in minutes" },
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(15 to "15m", 25 to "25m", 45 to "45m", 60 to "1h", 120 to "2h")
+                            .forEach { (preset, label) ->
+                                FilterChip(
+                                    selected = duration == preset,
+                                    onClick = {
+                                        duration = preset
+                                        onMinutes(preset)
+                                    },
+                                    label = { Text(label) },
+                                    shape = RoundedCornerShape(50),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = colors.primary.copy(alpha = 0.2f),
+                                        selectedLabelColor = colors.primary,
+                                    ),
+                                )
+                            }
+                    }
+                }
+            }
+
+            FocusMode.POMODORO -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glass(28.dp, active = true)
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = "POMODORO CYCLE",
+                                color = colors.onSurfaceVariant,
+                                letterSpacing = 1.4.sp,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            Text(
+                                text = "${settings.pomodoroFocusMinutes}m / ${settings.pomodoroBreakMinutes}m · ${settings.pomodoroRounds} rounds",
+                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        TextButton(onClick = onOpenCustomPomodoro) {
+                            Text("Custom")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PomodoroPreset.entries.forEach { preset ->
+                            val isSelected = settings.pomodoroFocusMinutes == preset.focusMinutes &&
+                                settings.pomodoroBreakMinutes == preset.breakMinutes &&
+                                settings.pomodoroRounds == preset.rounds
+                            Column(
+                                modifier = Modifier
+                                    .width(100.dp)
+                                    .glass(16.dp, active = isSelected)
+                                    .clickable { onApplyPomodoroPreset(preset) }
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = preset.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) colors.primary else colors.onSurface,
+                                )
+                                Text(
+                                    text = "${preset.focusMinutes}/${preset.breakMinutes} × ${preset.rounds}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Auto-start next round after break",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Switch(
+                            checked = settings.pomodoroAutoStartBreaks,
+                            onCheckedChange = onPomodoroAutoBreaks,
+                        )
+                    }
+                }
+            }
+
+            FocusMode.STOPWATCH -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glass(28.dp, active = true)
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "STOPWATCH",
                         color = colors.onSurfaceVariant,
                         letterSpacing = 1.4.sp,
                         style = MaterialTheme.typography.labelSmall,
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = formatMinutes(duration),
-                        color = colors.onSurface,
-                        style = MaterialTheme.typography.displaySmall.copy(fontFeatureSettings = "tnum"),
+                        text = "Open study flow",
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
-                }
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.surfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenCustom),
-                ) {
                     Text(
-                        text = "Custom",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primary,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        text = "Counts up until you tap Finish & Save. Every focused minute logs straight into your study goal and attached task.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
                     )
                 }
-            }
-
-            Slider(
-                value = duration.toFloat(),
-                onValueChange = { duration = it.roundToInt() },
-                onValueChangeFinished = { onMinutes(duration) },
-                valueRange = 5f..BreakSettings.MAX_DURATION_MINUTES.toFloat(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = "Focus duration in minutes" },
-            )
-
-            // Quick duration presets
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(15 to "15m", 25 to "25m", 45 to "45m", 60 to "1h", 120 to "2h")
-                    .forEach { (preset, label) ->
-                        FilterChip(
-                            selected = duration == preset,
-                            onClick = {
-                                duration = preset
-                                onMinutes(preset)
-                            },
-                            label = { Text(label) },
-                            shape = RoundedCornerShape(50),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.primary.copy(alpha = 0.2f),
-                                selectedLabelColor = colors.primary,
-                            ),
-                        )
-                    }
             }
         }
 
@@ -640,14 +880,78 @@ private fun MainTimerTab(
                 .fillMaxWidth()
                 .height(56.dp),
         ) {
-            Text("Start focusing", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Text(
+                text = when (settings.focusMode) {
+                    FocusMode.TIMER -> "Start focusing"
+                    FocusMode.POMODORO -> "Start Pomodoro"
+                    FocusMode.STOPWATCH -> "Start stopwatch"
+                },
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+            )
         }
 
         Spacer(Modifier.height(10.dp))
     }
 }
 
-// ---------------------------------------------------------------- TAB 2: APPS
+@Composable
+private fun CustomPomodoroDialog(
+    initialWork: Int,
+    initialBreak: Int,
+    initialRounds: Int,
+    initialAuto: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Int, Int, Int, Boolean) -> Unit,
+) {
+    var work by remember { mutableIntStateOf(initialWork) }
+    var rest by remember { mutableIntStateOf(initialBreak) }
+    var rounds by remember { mutableIntStateOf(initialRounds) }
+    var auto by remember { mutableStateOf(initialAuto) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Custom Pomodoro") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Focus: $work min", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = work.toFloat(),
+                    onValueChange = { work = it.roundToInt() },
+                    valueRange = 10f..90f,
+                )
+                Text("Break: $rest min", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = rest.toFloat(),
+                    onValueChange = { rest = it.roundToInt() },
+                    valueRange = 2f..30f,
+                )
+                Text("Rounds: $rounds", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = rounds.toFloat(),
+                    onValueChange = { rounds = it.roundToInt() },
+                    valueRange = 1f..8f,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Auto-start next round", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = auto, onCheckedChange = { auto = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(work, rest, rounds, auto) }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+// ---------------------------------------------------------------- TAB 3: APPS
 @Composable
 private fun BucketsPageTab(
     buckets: List<AppBucket>,
@@ -656,6 +960,7 @@ private fun BucketsPageTab(
     onSelectBucket: (String?) -> Unit,
     onOpenBucketPicker: (String) -> Unit,
     onStartRename: (AppBucket) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
@@ -668,15 +973,24 @@ private fun BucketsPageTab(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Essential apps",
-            style = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
-        )
-        Text(
-            text = "Phone & Messages stay reachable. Pick up to 6 apps per bag.",
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Essential apps",
+                    style = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
+                )
+                Text(
+                    text = "Phone, Messages & UPI already stay reachable. Pick up to 6 extra apps.",
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            SettingsIconButton(onOpenSettings)
+        }
 
         buckets.forEach { bucket ->
             val selected = bucket.id == selectedBucketId
@@ -762,497 +1076,5 @@ private fun BucketsPageTab(
             }
         }
         Spacer(Modifier.height(12.dp))
-    }
-}
-
-// ------------------------------------------------------------ TAB 4: SETTINGS
-@Composable
-private fun SettingsPageTab(
-    history: List<BreakRecord>,
-    settings: BreakSettings,
-    dndAccess: Boolean,
-    accessibilityAccess: Boolean,
-    notificationsEnabled: Boolean,
-    onWallpaper: (Wallpaper) -> Unit,
-    onClearHistory: () -> Unit,
-    onPauseInterruptions: (Boolean) -> Unit,
-    onRequireUnlock: (Boolean) -> Unit,
-    onAutoDisableAccessibility: (Boolean) -> Unit,
-    onRequestDndAccess: () -> Unit,
-    onRequestAccessibilityAccess: () -> Unit,
-    onOpenAccessibilityDisclosure: () -> Unit,
-    onOpenPrivacyPolicy: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
-    ) {
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Settings",
-            style = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
-        )
-        Text(
-            text = "Focus look, protection & privacy",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-        )
-
-        Spacer(Modifier.height(20.dp))
-
-        Text(
-            text = "FOCUS DASHBOARD",
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 1.4.sp,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        StatsCard(history = history, onClearHistory = onClearHistory)
-        Spacer(Modifier.height(22.dp))
-
-        // Focus Screen Wallpaper Picker
-        Text(
-            text = "FOCUS SCREEN LOOK",
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 1.4.sp,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Wallpaper.entries.forEach { wallpaper ->
-                WallpaperPreviewCard(
-                    wallpaper = wallpaper,
-                    selected = settings.wallpaper == wallpaper,
-                    onClick = { onWallpaper(wallpaper) },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(22.dp))
-
-        Text(
-            text = "FOCUS PROTECTION",
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 1.4.sp,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        Column(modifier = Modifier.fillMaxWidth().glass(22.dp)) {
-            SettingRow(
-                title = "Silence interruptions",
-                subtitle = when {
-                    !settings.pauseInterruptions -> "Off — notifications arrive normally."
-                    dndAccess -> "Pauses Do Not Disturb during focus and restores it after."
-                    else -> "Permission needed. Tap to allow Do Not Disturb access."
-                },
-                subtitleIsWarning = settings.pauseInterruptions && !dndAccess,
-                checked = settings.pauseInterruptions,
-                onCheckedChange = onPauseInterruptions,
-                onRowClick = if (!dndAccess) onRequestDndAccess else null,
-            )
-            SettingRow(
-                title = "App restriction (Accessibility)",
-                subtitle = when {
-                    accessibilityAccess -> "Active only during focus sessions; UPI apps stay excluded."
-                    else -> "Optional — tap to review Accessibility disclosure."
-                },
-                subtitleIsWarning = !accessibilityAccess,
-                checked = accessibilityAccess,
-                onCheckedChange = { onRequestAccessibilityAccess() },
-                onRowClick = onRequestAccessibilityAccess,
-            )
-            SettingRow(
-                title = "Banking-safe auto-off",
-                subtitle = "Turn Accessibility off when a session ends so UPI/banking apps never warn outside focus.",
-                checked = settings.autoDisableAccessibility,
-                onCheckedChange = onAutoDisableAccessibility,
-            )
-            SettingRow(
-                title = "Require unlock to end",
-                subtitle = "Confirm device PIN, pattern, or biometric before ending early.",
-                checked = settings.requireUnlockToEnd,
-                onCheckedChange = onRequireUnlock,
-            )
-        }
-
-        Spacer(Modifier.height(22.dp))
-
-        Text(
-            text = "PRIVACY & SECURITY",
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 1.4.sp,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(10.dp))
-        Column(modifier = Modifier.fillMaxWidth().glass(22.dp)) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Text(text = "On-device only", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "No INTERNET permission, no trackers, and no cloud backups.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenAccessibilityDisclosure)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Text(text = "AccessibilityService API Disclosure", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Review how foreground app detection works.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.primary,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenPrivacyPolicy)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-            ) {
-                Text(text = "Privacy Policy", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "Read the full FocusBro privacy policy",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.primary,
-                )
-            }
-            if (!notificationsEnabled) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenNotificationSettings)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                ) {
-                    Text(text = "Notifications Disabled", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = "Tap to allow break countdown notifications in settings.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondary,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun WallpaperPreviewCard(
-    wallpaper: Wallpaper,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val style = wallpaper.style()
-    val colors = MaterialTheme.colorScheme
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(96.dp)
-            .glass(20.dp, active = selected, accent = style.accent)
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 76.dp, height = 76.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .wallpaperBackdrop(wallpaper),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(Modifier.size(34.dp)) {
-                val stroke = 3.dp.toPx()
-                val inset = stroke / 2f
-                val arcSize = Size(size.width - stroke, size.height - stroke)
-                drawArc(
-                    color = style.ringTrack,
-                    startAngle = -90f,
-                    sweepAngle = 360f,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-                drawArc(
-                    color = style.accent,
-                    startAngle = -90f,
-                    sweepAngle = 250f,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-            }
-            if (selected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(style.accent),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = "Selected",
-                        tint = Color(0xFF0A0C10),
-                        modifier = Modifier.size(12.dp),
-                    )
-                }
-            }
-        }
-        Text(
-            text = wallpaper.title,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) style.accent else colors.onSurface,
-            maxLines = 1,
-        )
-    }
-}
-
-// ------------------------------------------------------------- SHARED HELPERS
-@Composable
-private fun StatsCard(history: List<BreakRecord>, onClearHistory: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val today = LocalDate.now()
-    val lastSeven = remember(history, today) { lastSevenDays(history) }
-    val todayMin = remember(history, today) { todayMinutes(history) }
-    val streak = remember(history, today) { currentStreakDays(history, today = today) }
-    val bestStreak = remember(history) { bestStreakDays(history) }
-    val totalMin = remember(history) { totalFocusMinutes(history) }
-    val completed = remember(history) { completedSessionsCount(history) }
-    val maxDay = (lastSeven.maxOrNull() ?: 0).coerceAtLeast(60)
-    var showClearConfirm by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glass(22.dp)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            DashboardMetricTile(
-                label = "STREAK",
-                value = "${streak}d",
-                footnote = if (bestStreak > 0) "Best ${bestStreak}d" else "Start today",
-                highlight = streak > 0,
-                modifier = Modifier.weight(1f),
-            )
-            DashboardMetricTile(
-                label = "TODAY",
-                value = formatMinutes(todayMin),
-                footnote = if (todayMin > 0) "Focused" else "No time yet",
-                highlight = todayMin > 0,
-                modifier = Modifier.weight(1f),
-            )
-            DashboardMetricTile(
-                label = "TOTAL",
-                value = formatMinutes(totalMin),
-                footnote = if (history.isNotEmpty()) "$completed/${history.size} done" else "0 sessions",
-                highlight = false,
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        if (history.isEmpty()) {
-            Text(
-                text = "Complete your first focus session to track streaks and daily totals.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-        } else {
-            // 7-day Bar chart (bars grow inside a weighted Box so day labels never clip)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                val dayLabels = listOf("6d", "5d", "4d", "3d", "2d", "Yest", "Today")
-                lastSeven.forEachIndexed { i, mins ->
-                    val fraction = (mins.toFloat() / maxDay).coerceIn(0.08f, 1f)
-                    val isToday = i == 6
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Bottom,
-                            ) {
-                                if (mins > 0) {
-                                    Text(
-                                        text = "${mins}m",
-                                        style = TextStyle(fontSize = 10.sp),
-                                        color = if (isToday) colors.primary else colors.onSurfaceVariant,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .width(20.dp)
-                                        .fillMaxHeight(fraction * 0.78f)
-                                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                        .background(
-                                            if (isToday) colors.primary else colors.surfaceVariant,
-                                        ),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = dayLabels[i],
-                            style = TextStyle(fontSize = 11.sp),
-                            color = if (isToday) colors.onBackground else colors.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Last 7 days",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = { showClearConfirm = true },
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                ) {
-                    Text("Clear history", style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
-
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear focus history?") },
-            text = { Text("This removes your saved session history and streak from this device.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearConfirm = false
-                        onClearHistory()
-                    },
-                ) { Text("Clear", color = colors.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
-            },
-        )
-    }
-}
-
-@Composable
-private fun DashboardMetricTile(
-    label: String,
-    value: String,
-    footnote: String,
-    highlight: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .glass(16.dp, active = highlight)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = label,
-            style = TextStyle(fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold),
-            color = colors.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.Bold,
-            color = if (highlight) colors.primary else colors.onSurface,
-            maxLines = 1,
-        )
-        Text(
-            text = footnote,
-            style = TextStyle(fontSize = 11.sp),
-            color = colors.onSurfaceVariant,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun SettingRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    subtitleIsWarning: Boolean = false,
-    onRowClick: (() -> Unit)? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    val rowModifier = if (onRowClick != null) {
-        Modifier.clickable(onClick = onRowClick)
-    } else {
-        Modifier.toggleable(
-            value = checked,
-            role = Role.Switch,
-            onValueChange = onCheckedChange,
-        )
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(rowModifier)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (subtitleIsWarning) colors.secondary else colors.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

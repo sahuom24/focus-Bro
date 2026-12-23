@@ -212,8 +212,8 @@ class FocusAccessibilityService : AccessibilityService() {
 
     private fun updateServiceScope(active: ActiveBreak?) {
         val info = serviceInfo ?: return
-        if (active == null || active.isOver()) {
-            // Completely mute all accessibility event delivery outside focus sessions.
+        if (active == null || active.isOver() || active.isBreakPhase) {
+            // Completely mute all accessibility event delivery outside focus sessions and during breaks.
             info.eventTypes = 0
             info.packageNames = emptyArray()
         } else {
@@ -273,6 +273,7 @@ class FocusAccessibilityService : AccessibilityService() {
     private fun checkAndEnforce(packageName: String, className: String) {
         val repository = BreakRepository.get(applicationContext)
         val active = repository.active.value ?: return
+        if (active.isBreakPhase) return
 
         if (active.isOver()) {
             inAllowedAppFlow = false

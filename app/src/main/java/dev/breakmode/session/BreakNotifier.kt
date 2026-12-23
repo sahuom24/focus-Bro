@@ -55,15 +55,26 @@ object BreakNotifier {
 
     fun showOngoing(context: Context, active: ActiveBreak) {
         ensureChannels(context)
-        val endsAt = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(active.endsAtMillis))
+        val title = when {
+            active.isStopwatch -> "Focus stopwatch"
+            active.isBreakPhase -> "Rest break (${active.pomodoroRound}/${active.pomodoroTotalRounds})"
+            active.mode == FocusMode.POMODORO -> "Focus round ${active.pomodoroRound}/${active.pomodoroTotalRounds}"
+            else -> "Focus in progress"
+        }
+        val (subtitle, whenMillis, countDown) = if (active.isStopwatch) {
+            Triple("Tap to view or finish", active.startedAtMillis, false)
+        } else {
+            val endsAt = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(active.endsAtMillis))
+            Triple("Ends at $endsAt", active.endsAtMillis, true)
+        }
         val notification = NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_break)
-            .setContentTitle("Break in progress")
-            .setContentText("Ends at $endsAt")
+            .setContentTitle(title)
+            .setContentText(subtitle)
             .setContentIntent(openApp(context))
-            .setWhen(active.endsAtMillis)
+            .setWhen(whenMillis)
             .setUsesChronometer(true)
-            .setChronometerCountDown(true)
+            .setChronometerCountDown(countDown)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -83,8 +94,8 @@ object BreakNotifier {
         ensureChannels(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_stat_break)
-            .setContentTitle("Break complete")
-            .setContentText("$minutes ${if (minutes == 1) "minute" else "minutes"} unplugged.")
+            .setContentTitle("Focus complete")
+            .setContentText("$minutes ${if (minutes == 1) "minute" else "minutes"} focused.")
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)

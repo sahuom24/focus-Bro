@@ -7,12 +7,16 @@ import dev.breakmode.apps.AppCatalog
 import dev.breakmode.apps.LaunchableApp
 import dev.breakmode.blocker.FocusAccessibilityService
 import dev.breakmode.session.ActiveBreak
-import dev.breakmode.session.AppBucket
+import dev.breakmode.session.AmbientSoundPlayer
+import dev.breakmode.session.AmbientTrack
 import dev.breakmode.session.BreakRecord
 import dev.breakmode.session.BreakRepository
 import dev.breakmode.session.BreakSettings
+import dev.breakmode.session.FocusMode
 import dev.breakmode.session.FocusSchedule
 import dev.breakmode.session.Interruptions
+import dev.breakmode.session.PomodoroPreset
+import dev.breakmode.session.StudyTask
 import dev.breakmode.session.Wallpaper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +30,7 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     val settings: StateFlow<BreakSettings> = repository.settings
     val active: StateFlow<ActiveBreak?> = repository.active
     val history: StateFlow<List<BreakRecord>> = repository.history
+    val tasks: StateFlow<List<StudyTask>> = repository.tasks
     val emergencyExitAvailable: StateFlow<Boolean> = repository.emergencyExitAvailable
     val justFinishedMinutes: StateFlow<Int?> = repository.lastCompletedMinutes
     val needsEssentialsOnboarding: StateFlow<Boolean> = repository.needsEssentialsOnboarding
@@ -51,9 +56,17 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
     private val _notificationsEnabled = MutableStateFlow(true)
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
 
+    private val _ambientTrack = MutableStateFlow(AmbientSoundPlayer.currentTrack())
+    val ambientTrack: StateFlow<AmbientTrack> = _ambientTrack.asStateFlow()
+
     init {
         refreshAccess()
         refreshApps()
+    }
+
+    override fun onCleared() {
+        AmbientSoundPlayer.stop()
+        super.onCleared()
     }
 
     // -------------------------------------------------------------- lifecycle
@@ -63,6 +76,10 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
         repository.syncWithClock()
         refreshAccess()
         refreshApps()
+        if (repository.active.value == null && _ambientTrack.value != AmbientTrack.OFF) {
+            AmbientSoundPlayer.stop()
+            _ambientTrack.value = AmbientTrack.OFF
+        }
     }
 
     fun refreshApps() {
@@ -86,22 +103,37 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
         repository.start()
     }
 
-    fun useEmergencyExit(): Boolean = repository.useEmergencyExit()
-
-    fun forceEndEarly() {
-        repository.forceEndEarly()
+    fun useEmergencyExit(): Boolean {
+        val used = repository.useEmergencyExit()
+        if (used) _ambientTrack.value = AmbientTrack.OFF
+        return used
     }
+
+    fun finishStopwatch() {
+        repository.finishStopwatch()
+        _ambientTrack.value = AmbientTrack.OFF
+    }
+
+    fun skipRestBreak() = repository.skipRestBreak()
 
     fun endBreak(completed: Boolean) {
         if (repository.active.value == null) return
         if (completed) {
             repository.finish(completed = true)
+            if (repository.active.value == null) {
+                _ambientTrack.value = AmbientTrack.OFF
+            }
         } else {
-            repository.useEmergencyExit()
+            useEmergencyExit()
         }
     }
 
     fun extendBreak(minutes: Int) = repository.extend(minutes)
+
+    fun setAmbientTrack(track: AmbientTrack) {
+        _ambientTrack.value = track
+        AmbientSoundPlayer.setTrack(track)
+    }
 
     fun dismissFinished() = repository.dismissLastCompleted()
 
@@ -111,10 +143,52 @@ class BreakViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markDndPromptShown() = repository.markDndPromptShown()
 
+    // ------------------------------------------------------------------ tasks
+
+    fun selectTask(taskId: String?) = repository.selectTask(taskId)
+
+    fun addTask(task: StudyTask) = repository.addTask(task)
+
+    fun updateTask(task: StudyTask) = repository.updateTask(task)
+
+    fun deleteTask(taskId: String) = repository.deleteTask(taskId)
+
+    fun toggleTaskCompleted(taskId: String) = repository.toggleTaskCompleted(taskId)
+
     // --------------------------------------------------------------- settings
 
     fun setMinutes(minutes: Int) =
-        repository.updateSettings { it.copy(minutes = minutes.coerceIn(5, dev.breakmode.session.BreakSettings.MAX_DURATION_MINUTES)) }
+        repository.updateSettings { it.copy(minutes = minutes.coerceIn(5, BreakSettings.MAX_DURATION_MINUTES)) }
+
+    fun setFocusMode(mode: FocusMode) =
+        repository.updateSettings { it.copy(focusMode = mode) }
+
+    fun applyPomodoroPreset(preset: PomodoroPreset) =
+        repository.updateSettings {
+            it.copy(
+                focusMode = FocusMode.POMODORO,
+                pomodoroFocusMinutes = preset.focusMinutes,
+                pomodoroBreakMinutes = preset.breakMinutes,
+                pomodoroRounds = preset.rounds,
+            )
+        }
+
+    fun setPomodoroConfig(focusMinutes: Int, breakMinutes: Int, rounds: Int, autoStartBreaks: Boolean) =
+        repository.updateSettings {
+            it.copy(
+                focusMode = FocusMode.POMODORO,
+                pomodoroFocusMinutes = focusMinutes.coerceIn(5, 180),
+                pomodoroBreakMinutes = breakMinutes.coerceIn(1, 60),
+                pomodoroRounds = rounds.coerceIn(1, 12),
+                pomodoroAutoStartBreaks = autoStartBreaks,
+            )
+        }
+
+    fun setPomodoroAutoStartBreaks(enabled: Boolean) =
+        repository.updateSettings { it.copy(pomodoroAutoStartBreaks = enabled) }
+
+    fun setDailyGoalMinutes(minutes: Int) =
+        repository.updateSettings { it.copy(dailyGoalMinutes = minutes.coerceIn(30, 12 * 60)) }
 
     fun toggleApp(packageName: String) = repository.toggleAllowedPackage(packageName)
 

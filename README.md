@@ -1,6 +1,6 @@
 # FocusBro
 
-[![Download APK](https://img.shields.io/badge/Download_APK-v1.4.0-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/download/v1.4.0/FocusBro-1.4.0-release.apk)
+[![Download APK](https://img.shields.io/badge/Download_APK-v2.0.0-0F766E?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.0/FocusBro-2.0.0-release.apk)
 [![Get it on Google Play](https://img.shields.io/badge/Google_Play-Get_it_on_Google_Play-1E293B?style=for-the-badge&logo=google-play&logoColor=white)](https://play.google.com/store/apps/details?id=com.focusbro.myapp)
 [![GitHub Releases](https://img.shields.io/badge/GitHub-Releases-334155?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sahuom24/focus-Bro/releases/latest)
 
@@ -8,13 +8,13 @@
 
 ---
 
-## Download & Test (`v1.4.0`)
+## Download & Test (`v2.0.0`)
 
-- **Direct Android APK Download:** **[FocusBro-1.4.0-release.apk](https://github.com/sahuom24/focus-Bro/releases/download/v1.4.0/FocusBro-1.4.0-release.apk)** (signed release build, Android 8.0+ / API 26+)
+- **Direct Android APK Download:** **[FocusBro-2.0.0-release.apk](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.0/FocusBro-2.0.0-release.apk)** (signed release build, Android 8.0+ / API 26+)
 - **Google Play Store:** **[FocusBro on Google Play](https://play.google.com/store/apps/details?id=com.focusbro.myapp)**
-- **SHA-256 Verification:** See [release/SHA256SUMS.txt](release/SHA256SUMS.txt) (`de262da1b5d5b2eacfb6530464f1df78690c3251719c06f1f1e9e6f4b3823110`)
+- **SHA-256 Verification:** See [release/SHA256SUMS.txt](release/SHA256SUMS.txt) (`60f543578895f3662799cbd8f2332a3468d664e3d972b96f738b1ca39f4c5305`)
 
-> **How to install the test APK on Android:** Tap **[Download APK](https://github.com/sahuom24/focus-Bro/releases/download/v1.4.0/FocusBro-1.4.0-release.apk)** on your phone, open the downloaded file, and allow installation from your browser/files app if prompted.
+> **How to install the test APK on Android:** Tap **[Download APK](https://github.com/sahuom24/focus-Bro/releases/download/v2.0.0/FocusBro-2.0.0-release.apk)** on your phone, open the downloaded file, and allow installation from your browser/files app if prompted.
 
 ---
 
@@ -25,10 +25,12 @@
 | ![Home](release/screenshots/Home.jpg) | ![Apps](release/screenshots/Apps.jpg) | ![Schedule](release/screenshots/Schedule.jpg) | ![Focus](release/screenshots/Focus.jpg) | ![Settings](release/screenshots/Settings.jpg) |
 
 ## Key Capabilities
-- **Custom Focus Sessions (`Home`):** Set 5 min – 16 h durations via slider, presets, or custom input, switch app bags with live icon previews, and see a dismissible summary banner when a session completes.
+- **3 Focus Modes (`Home`):** **Timer** (15m–16h countdown), **Pomodoro** (`Classic 25/5×4`, `Deep 50/10×3`, `Quick 15/3×4`, or custom rounds + auto-start breaks), and open-ended **Stopwatch** with offline synthesized **Ambient Sound** (`Warm Drift` / `Soft Rain`).
+- **Study Tasks (`Tasks`):** Create study tasks with target minutes, priority (`High` / `Medium` / `Low`), and linked app bags — completed focus and stopwatch sessions log time directly onto the attached task.
 - **Essential App Bags (`Apps`):** Configure up to 3 reusable app bags (`Default`, `Study`, `Travel`) with up to 6 chosen apps each. Phone, Messages, dedicated UPI/banking, Settings, keyboards, and in-flow OEM Game Boosters remain available without breaking allowed apps.
-- **Alarm-Style Routines (`Schedule`):** Toggle recurring schedules on/off in one tap, add or delete up to 6 routines, and edit routine times (`Starts` / `Ends` + duration presets), repeat days (`S M T W T F S`), and allowed app bags cleanly.
-- **Focus Screen Looks & Privacy (`Settings`):** Customize the active Focus Screen look (`Pure Black`, `Midnight`, `Dusk`, `Forest`, `Aurora`), view 7-day activity & clear history, manage DND/Accessibility disclosures, with `allowBackup="false"` and no cloud data sync.
+- **Alarm-Style Routines (`Plan`):** Toggle recurring schedules on/off in one tap, add or delete up to 6 routines, and edit routine times (`Starts` / `Ends` + duration presets), repeat days (`S M T W T F S`), and allowed app bags cleanly.
+- **Study Buddy Stats (`Stats`) & `Settings`:** Track your daily goal ring, 7-day progress rings (`S M T W T F S`), streak count, and monthly stamp calendar in **Stats**; customize wallpapers (`Pure Black`, `Midnight`, `Dusk`, `Forest`, `Aurora`), daily goal, Banking-safe auto-off, and privacy disclosures via the top-right **Settings** gear.
+- **Strict Daily Life & Landscape Focus Screen:** 1 daily emergency exit **Life** (midnight reset; once spent, sessions stay strictly locked until completion), plus responsive landscape/horizontal layout for desk stands.
 
 ---
 
@@ -51,8 +53,8 @@ FocusBro/
 │   ├── privacy.html                     # Static HTML Privacy Policy
 │   └── moto-unplugged-research.md       # Initial product design reference notes
 ├── release/
-│   ├── FocusBro-1.4.0-release.apk       # Signed sideloadable APK for direct testing
-│   ├── FocusBro-1.4.0-release.aab       # Signed Play Store App Bundle (versionCode 13)
+│   ├── FocusBro-2.0.0-release.apk       # Signed sideloadable APK for direct testing
+│   ├── FocusBro-2.0.0-release.aab       # Signed Play Store App Bundle (versionCode 14)
 │   ├── FocusBro-Play-submission.txt     # Store listing copy, release notes & reviewer instructions
 │   ├── README.md                        # Release verification summary
 │   ├── SHA256SUMS.txt                   # APK & AAB checksums

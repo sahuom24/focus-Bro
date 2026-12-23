@@ -1,4 +1,4 @@
-FocusBro • Google Play submission • 1.4.0 (13)
+FocusBro • Google Play submission • 2.0.0 (14)
 Package: com.focusbro.myapp
 
 Short description

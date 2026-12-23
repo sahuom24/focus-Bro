@@ -33,7 +33,7 @@ flowchart TD
 | `dev.breakmode.apps` | `AppCatalog.kt` | Queries user-facing `MAIN`/`LAUNCHER` apps via narrow `<queries>` intent visibility (`AppCatalog.load`) and resolves launch intents (`AppCatalog.launchIntent`). |
 | `dev.breakmode.apps` | `DefaultCommunicationApps.kt` | Resolves the device's default Phone dialer, SMS Messages app, and UPI handler kept accessible automatically during sessions. |
 | `dev.breakmode.blocker` | `FocusAccessibilityService.kt` | Enforces active focus sessions on `TYPE_WINDOW_STATE_CHANGED` events using `FocusBlockerPolicy.decide(...)`, while keeping `canRetrieveWindowContent="false"`. |
-| `dev.breakmode.session` | `BreakModels.kt` | Core immutable models (`BreakSettings`, `AppBucket`, `FocusSchedule`, `ActiveBreak`, `BreakRecord`, `Wallpaper`). |
+| `dev.breakmode.session` | `BreakModels.kt` | Core immutable models (`BreakSettings`, `FocusMode`, `PomodoroPreset`, `StudyTask`, `AppBucket`, `FocusSchedule`, `ActiveBreak`, `BreakRecord`, `Wallpaper`). |
 | `dev.breakmode.session` | `BreakRepository.kt` | Thread-safe (`stateLock`) singleton backed by `break_mode_prefs` (`Context.MODE_PRIVATE`). Manages session start/end/extend (up to 4 extensions), daily 1x emergency exit, and 60-entry local history. |
 | `dev.breakmode.session` | `BreakAlarms.kt` | Inexact safety-net `AlarmManager` broadcast (`BreakAlarmReceiver`) to close expired breaks cleanly even if the process died. |
 | `dev.breakmode.session` | `FocusScheduleManager.kt` | Schedules the next upcoming enabled `FocusSchedule` alarm (`FocusScheduleReceiver`) and restores alarms/active sessions on reboot, clock/timezone changes, or exact-alarm grant via `BootReceiver`. |
@@ -41,7 +41,7 @@ flowchart TD
 | `dev.breakmode.session` | `Interruptions.kt` | Reversible Do Not Disturb helper (`NotificationManager.setInterruptionFilter`), modifying DND only when granted access and only if DND was previously `INTERRUPTION_FILTER_ALL`. |
 | `dev.breakmode.ui` | `MainActivity.kt` | Single `ComponentActivity` (`singleTop`), manages sequential runtime permissions, non-dismissible `AccessibilityService` prominent disclosure dialog (`Agree & Continue` / `Decline`), streak-break early-exit confirmation, and routes between `SetupScreen`, `SessionScreen`, and `PickerScreen`. |
 | `dev.breakmode.ui` | `BreakViewModel.kt` | Connects Compose UI to `BreakRepository` and `AppCatalog` via `StateFlow`. |
-| `dev.breakmode.ui` | `SetupScreen.kt` | 4-tab main hub: **Home** (duration slider + presets + bucket chips + start), **Apps** (3 customizable essential bags up to 6 apps each with icon previews), **Schedule** (up to 6 routines), and **Settings** (stats + clear history, Focus Screen wallpaper look picker, DND/Accessibility toggles, disclosures, privacy policy link). |
+| `dev.breakmode.ui` | `SetupScreen.kt` | 5-tab main hub: **Home** (Timer/Pomodoro/Stopwatch switcher, task chip, duration/presets, bucket chips, start), **Tasks** (`TasksTab`), **Apps** (3 customizable essential bags up to 6 apps each), **Plan** (up to 6 routines), **Stats** (`StatsTab`), plus top-right gear opening `SettingsScreen` (Focus Screen look picker, daily study goal, Banking-safe auto-off, DND/Accessibility toggles, disclosures, privacy policy link). |
 | `dev.breakmode.ui.components` | `RoutinesBlockItView.kt` & `DayOfWeekSelector.kt` | Alarm-style schedule overview cards with per-routine `Switch` toggles, `+ Add` / `Delete`, and a `ModalBottomSheet` editor (`Starts`/`Ends` `TimePickerDialog`, duration presets, repeat day pills, and bag assignment). |
 | `dev.breakmode.ui` | `SessionScreen.kt` & `PickerScreen.kt` | Active focus countdown display with user-selected `Wallpaper` look, emergency exit (`SlideToAction` / `"Life 1"`), persisted `+15 min` extend control, allowed-app dock, and searchable multi-select app picker. |
 | `dev.breakmode.ui` | `Glass.kt` & `theme/Theme.kt` | Wallpaper backdrops (`Pure Black`, `Midnight`, `Dusk`, `Forest`, `Aurora`), layered liquid-glass surface borders (`glass`), bag emblems (`BucketEmblem`), and dark-only `BreakModeTheme`. |
@@ -116,8 +116,8 @@ keyPassword=YOUR_KEY_PASSWORD
 ```
 Verify the resulting bundle's signing certificate and checksum:
 ```powershell
-keytool -printcert -jarfile release\FocusBro-1.4.0-release.aab
-Get-FileHash release\FocusBro-1.4.0-release.aab -Algorithm SHA256
+keytool -printcert -jarfile release\FocusBro-2.0.0-release.aab
+Get-FileHash release\FocusBro-2.0.0-release.aab -Algorithm SHA256
 ```
 
 ### Google Play Submission Checklist

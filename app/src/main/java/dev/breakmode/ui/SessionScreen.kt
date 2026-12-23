@@ -2,7 +2,6 @@ package dev.breakmode.ui
 
 import android.content.Context
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,6 +63,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.breakmode.apps.DefaultCommunicationApps
 import dev.breakmode.apps.LaunchableApp
 import dev.breakmode.session.ActiveBreak
+import dev.breakmode.session.AmbientTrack
+import dev.breakmode.session.FocusMode
 import dev.breakmode.session.Wallpaper
 import dev.breakmode.ui.components.SlideToAction
 import kotlinx.coroutines.delay
@@ -77,6 +82,10 @@ fun SessionScreen(
     onRequestEmergencyExit: () -> Unit,
     emergencyExitAvailable: Boolean,
     onExtend: (Int) -> Unit,
+    ambientTrack: AmbientTrack = AmbientTrack.OFF,
+    onSelectAmbientTrack: (AmbientTrack) -> Unit = {},
+    onFinishStopwatch: () -> Unit = {},
+    onSkipBreakPhase: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val style = wallpaper.style()
@@ -85,8 +94,17 @@ fun SessionScreen(
     val extendsUsed = active.extendsUsed
     val maxExtends = ActiveBreak.MAX_EXTENDS
 
-    val endsAtLabel = remember(active.endsAtMillis) {
-        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(active.endsAtMillis))
+    val endsAtLabel = remember(active.endsAtMillis, active.isStopwatch) {
+        if (active.isStopwatch) {
+            ""
+        } else {
+            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(active.endsAtMillis))
+        }
+    }
+
+    val nextTrack = remember(ambientTrack) {
+        val entries = AmbientTrack.entries
+        entries[(ambientTrack.ordinal + 1) % entries.size]
     }
 
     // Filter bucket apps (excluding phone/messages since they have dedicated bottom corners)
@@ -105,13 +123,13 @@ fun SessionScreen(
     ) {
         val isLandscape = maxWidth > maxHeight && maxHeight < 520.dp
         if (isLandscape) {
-            val dialSize = (maxHeight * 0.56f).coerceIn(112.dp, 188.dp)
+            val dialSize = (maxHeight * 0.54f).coerceIn(112.dp, 184.dp)
             Row(
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Left pane: status header + clock dial + extend control
+                // Left pane: status header + task pill + clock dial + extend/sound controls
                 Column(
                     modifier = Modifier
                         .weight(0.46f)
@@ -119,26 +137,37 @@ fun SessionScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    SessionHeaderTitle(
-                        endsAtLabel = endsAtLabel,
-                        accent = accent,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SessionHeaderTitle(
+                            active = active,
+                            endsAtLabel = endsAtLabel,
+                            accent = accent,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (!active.taskTitle.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            ActiveTaskBadge(taskTitle = active.taskTitle, accent = accent)
+                        }
+                    }
                     FocusDial(
                         active = active,
                         style = style,
                         onExpired = onExpired,
                         modifier = Modifier.size(dialSize),
                     )
-                    ExtendPill(
+                    SessionDialControls(
+                        active = active,
                         extendsUsed = extendsUsed,
                         maxExtends = maxExtends,
+                        ambientTrack = ambientTrack,
                         accent = accent,
                         onExtend = { onExtend(15) },
+                        onCycleAmbient = { onSelectAmbientTrack(nextTrack) },
+                        onSkipBreakPhase = onSkipBreakPhase,
                     )
                 }
 
-                // Right pane: life badge + available apps + slide exit + quick comm dock
+                // Right pane: life badge + available apps + slide/locked/finish + quick comm dock
                 Column(
                     modifier = Modifier
                         .weight(0.54f)
@@ -167,16 +196,22 @@ fun SessionScreen(
                             )
                         } else {
                             Text(
-                                text = "Phone & Messages stay available",
+                                text = if (active.isBreakPhase) {
+                                    "Rest break active · all apps unlocked"
+                                } else {
+                                    "Phone & Messages stay available"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Paper.copy(alpha = 0.5f),
                             )
                         }
                     }
                     SessionBottomControls(
+                        active = active,
                         emergencyExitAvailable = emergencyExitAvailable,
                         accent = accent,
                         onRequestEmergencyExit = onRequestEmergencyExit,
+                        onFinishStopwatch = onFinishStopwatch,
                         onOpenPhone = { DefaultCommunicationApps.openPhone(context) },
                         onOpenMessages = { DefaultCommunicationApps.openMessages(context) },
                     )
@@ -189,8 +224,18 @@ fun SessionScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SessionHeaderTitle(endsAtLabel = endsAtLabel, accent = accent)
+                    SessionHeaderTitle(
+                        active = active,
+                        endsAtLabel = endsAtLabel,
+                        accent = accent,
+                        modifier = Modifier.weight(1f),
+                    )
                     LifeBadge(emergencyExitAvailable = emergencyExitAvailable, accent = accent)
+                }
+
+                if (!active.taskTitle.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    ActiveTaskBadge(taskTitle = active.taskTitle, accent = accent)
                 }
 
                 Column(
@@ -201,7 +246,7 @@ fun SessionScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     FocusDial(
                         active = active,
                         style = style,
@@ -210,16 +255,20 @@ fun SessionScreen(
                             .sizeIn(minWidth = 152.dp, minHeight = 152.dp, maxWidth = 204.dp, maxHeight = 204.dp)
                             .aspectRatio(1f),
                     )
-                    Spacer(Modifier.height(16.dp))
-                    ExtendPill(
+                    Spacer(Modifier.height(14.dp))
+                    SessionDialControls(
+                        active = active,
                         extendsUsed = extendsUsed,
                         maxExtends = maxExtends,
+                        ambientTrack = ambientTrack,
                         accent = accent,
                         onExtend = { onExtend(15) },
+                        onCycleAmbient = { onSelectAmbientTrack(nextTrack) },
+                        onSkipBreakPhase = onSkipBreakPhase,
                     )
 
                     if (bucketApps.isNotEmpty()) {
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(18.dp))
                         AvailableAppsGrid(
                             bucketApps = bucketApps,
                             accent = accent,
@@ -231,9 +280,11 @@ fun SessionScreen(
                 }
 
                 SessionBottomControls(
+                    active = active,
                     emergencyExitAvailable = emergencyExitAvailable,
                     accent = accent,
                     onRequestEmergencyExit = onRequestEmergencyExit,
+                    onFinishStopwatch = onFinishStopwatch,
                     onOpenPhone = { DefaultCommunicationApps.openPhone(context) },
                     onOpenMessages = { DefaultCommunicationApps.openMessages(context) },
                 )
@@ -244,24 +295,141 @@ fun SessionScreen(
 
 @Composable
 private fun SessionHeaderTitle(
+    active: ActiveBreak,
     endsAtLabel: String,
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
+    val heading = when {
+        active.isStopwatch -> "STOPWATCH"
+        active.isBreakPhase -> "REST BREAK · ${active.pomodoroRound}/${active.pomodoroTotalRounds}"
+        active.mode == FocusMode.POMODORO -> "ROUND ${active.pomodoroRound}/${active.pomodoroTotalRounds}"
+        else -> "FOCUSING"
+    }
+    val subheading = when {
+        active.isStopwatch -> "Open focus · Elapsed timer"
+        active.isBreakPhase -> "Apps unlocked · Ends at $endsAtLabel"
+        else -> "Ends at $endsAtLabel"
+    }
     Column(modifier = modifier) {
         Text(
-            text = "FOCUSING",
+            text = heading,
             style = TextStyle(
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 4.sp,
+                letterSpacing = 3.sp,
             ),
-            color = accent,
+            color = if (active.isBreakPhase) Color(0xFF4ADE80) else accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = "Ends at $endsAtLabel",
+            text = subheading,
             style = TextStyle(fontSize = 12.sp),
-            color = Paper.copy(alpha = 0.6f),
+            color = Paper.copy(alpha = 0.62f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun ActiveTaskBadge(
+    taskTitle: String,
+    accent: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = accent.copy(alpha = 0.14f),
+    ) {
+        Text(
+            text = "Task · $taskTitle",
+            color = Paper,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun SessionDialControls(
+    active: ActiveBreak,
+    extendsUsed: Int,
+    maxExtends: Int,
+    ambientTrack: AmbientTrack,
+    accent: Color,
+    onExtend: () -> Unit,
+    onCycleAmbient: () -> Unit,
+    onSkipBreakPhase: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when {
+            active.isStopwatch -> Unit
+            active.isBreakPhase -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .glass(20.dp, active = true, accent = accent)
+                        .clickable(onClick = onSkipBreakPhase)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                ) {
+                    Text(
+                        text = "Skip break →",
+                        style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                        color = Paper,
+                    )
+                }
+            }
+
+            else -> {
+                ExtendPill(
+                    extendsUsed = extendsUsed,
+                    maxExtends = maxExtends,
+                    accent = accent,
+                    onExtend = onExtend,
+                )
+            }
+        }
+
+        AmbientSoundPill(
+            ambientTrack = ambientTrack,
+            accent = accent,
+            onClick = onCycleAmbient,
+        )
+    }
+}
+
+@Composable
+private fun AmbientSoundPill(
+    ambientTrack: AmbientTrack,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val active = ambientTrack != AmbientTrack.OFF
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .glass(20.dp, active = active, accent = accent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Icon(
+            imageVector = AppIcons.Sound,
+            contentDescription = "Ambient focus sound",
+            tint = if (active) accent else Paper.copy(alpha = 0.68f),
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = ambientTrack.title,
+            style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
+            color = if (active) Paper else Paper.copy(alpha = 0.72f),
+            maxLines = 1,
         )
     }
 }
@@ -298,11 +466,11 @@ private fun ExtendPill(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .glass(20.dp, active = extendsUsed < maxExtends, accent = accent)
             .clickable(enabled = extendsUsed < maxExtends, onClick = onExtend)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
     ) {
         Text(
             text = "+15 min",
@@ -312,16 +480,24 @@ private fun ExtendPill(
             ),
             color = if (extendsUsed < maxExtends) Paper else Paper.copy(alpha = 0.35f),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (i in 0 until maxExtends) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(6.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(
-                            if (i < extendsUsed) Paper.copy(alpha = 0.18f) else accent,
-                        ),
-                )
+                        .let { mod ->
+                            if (i < extendsUsed) {
+                                mod.glass(2.dp, accent = accent)
+                            } else {
+                                mod.clip(RoundedCornerShape(2.dp))
+                            }
+                        },
+                ) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawRect(if (i < extendsUsed) Paper.copy(alpha = 0.18f) else accent)
+                    }
+                }
             }
         }
     }
@@ -378,21 +554,83 @@ private fun AvailableAppsGrid(
 
 @Composable
 private fun SessionBottomControls(
+    active: ActiveBreak,
     emergencyExitAvailable: Boolean,
     accent: Color,
     onRequestEmergencyExit: () -> Unit,
+    onFinishStopwatch: () -> Unit,
     onOpenPhone: () -> Unit,
     onOpenMessages: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        SlideToAction(
-            text = "SLIDE TO EXIT",
-            onAction = onRequestEmergencyExit,
-            accent = accent,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-        )
+        when {
+            active.isStopwatch -> {
+                Button(
+                    onClick = onFinishStopwatch,
+                    shape = RoundedCornerShape(24.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = Color(0xFF0A0F1D),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .height(50.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Finish & Save",
+                        style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    )
+                }
+            }
+
+            !emergencyExitAvailable && !active.isBreakPhase -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .height(50.dp)
+                        .glass(25.dp, accent = accent)
+                        .clickable(onClick = onRequestEmergencyExit),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = "Session locked",
+                        tint = Paper.copy(alpha = 0.65f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "LOCKED · 0 LIVES LEFT",
+                        style = TextStyle(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.8.sp,
+                        ),
+                        color = Paper.copy(alpha = 0.7f),
+                    )
+                }
+            }
+
+            else -> {
+                SlideToAction(
+                    text = if (active.isBreakPhase) "SLIDE TO END" else "SLIDE TO EXIT",
+                    onAction = onRequestEmergencyExit,
+                    accent = accent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                )
+            }
+        }
 
         Row(
             modifier = Modifier
@@ -420,9 +658,14 @@ private fun SessionBottomControls(
             }
 
             Text(
-                text = if (emergencyExitAvailable) "Phone & Messages open" else "Life resets at midnight",
+                text = when {
+                    active.isStopwatch -> "Saves elapsed focus time"
+                    active.isBreakPhase -> "Rest break · Apps unlocked"
+                    emergencyExitAvailable -> "Phone & Messages open"
+                    else -> "Locked · Life resets at midnight"
+                },
                 style = TextStyle(fontSize = 11.sp),
-                color = Paper.copy(alpha = 0.52f),
+                color = Paper.copy(alpha = 0.55f),
             )
 
             Surface(
@@ -453,25 +696,40 @@ private fun FocusDial(
     onExpired: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = style.accent
+    val accent = if (active.isBreakPhase) Color(0xFF4ADE80) else style.accent
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(active.endsAtMillis, lifecycle) {
+    LaunchedEffect(active.endsAtMillis, active.startedAtMillis, active.isStopwatch, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 now = System.currentTimeMillis()
-                val left = active.remainingMillis(now)
-                if (left == 0L) {
-                    onExpired()
-                    break
+                if (active.isStopwatch) {
+                    val elapsed = active.elapsedMillis(now)
+                    delay(1000L - (elapsed % 1000L))
+                } else {
+                    val left = active.remainingMillis(now)
+                    if (left == 0L) {
+                        onExpired()
+                        break
+                    }
+                    delay((left - 1L) % 1000L + 1L)
                 }
-                delay((left - 1L) % 1000L + 1L)
             }
         }
     }
 
-    val remaining = active.remainingMillis(now)
     val elapsedFraction = active.fractionElapsed(now)
+    val mainText = if (active.isStopwatch) {
+        formatElapsed(active.elapsedMillis(now))
+    } else {
+        formatCountdown(active.remainingMillis(now))
+    }
+    val subText = when {
+        active.isStopwatch -> "ELAPSED"
+        active.isBreakPhase -> "BREAK"
+        else -> "REMAINING"
+    }
+
     BoxWithConstraints(
         modifier.glass(102.dp, accent = accent),
         contentAlignment = Alignment.Center,
@@ -493,7 +751,11 @@ private fun FocusDial(
             drawArc(
                 color = accent,
                 startAngle = -90f,
-                sweepAngle = 360f * (1f - elapsedFraction),
+                sweepAngle = if (active.isStopwatch) {
+                    360f * elapsedFraction
+                } else {
+                    360f * (1f - elapsedFraction)
+                },
                 useCenter = false,
                 topLeft = Offset(inset, inset),
                 size = arcSize,
@@ -503,9 +765,9 @@ private fun FocusDial(
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = formatCountdown(remaining),
+                text = mainText,
                 style = TextStyle(
-                    fontSize = (dialWidth.value * 0.18f).coerceAtMost(38f).sp,
+                    fontSize = (dialWidth.value * 0.17f).coerceAtMost(36f).sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.sp,
                     fontFeatureSettings = "tnum",
@@ -519,7 +781,7 @@ private fun FocusDial(
                     modifier = Modifier.padding(top = 6.dp),
                 ) {
                     Text(
-                        text = "REMAINING",
+                        text = subText,
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,

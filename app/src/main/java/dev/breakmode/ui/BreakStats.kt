@@ -3,8 +3,18 @@ package dev.breakmode.ui
 import dev.breakmode.session.BreakRecord
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
+
+data class MonthlySummary(
+    val sessionCount: Int,
+    val totalMinutes: Int,
+    val activeDays: Int,
+    val completedSessions: Int,
+    val averageMinutes: Int,
+    val stampedDaysOfMonth: Set<Int>,
+)
 
 /** Minutes of break per day for the last seven days, oldest first. */
 fun lastSevenDays(records: List<BreakRecord>, zone: ZoneId = ZoneId.systemDefault()): List<Int> {
@@ -12,6 +22,23 @@ fun lastSevenDays(records: List<BreakRecord>, zone: ZoneId = ZoneId.systemDefaul
     val perDay = records.groupBy { Instant.ofEpochMilli(it.endedAtMillis).atZone(zone).toLocalDate() }
         .mapValues { (_, day) -> day.sumOf { it.minutes } }
     return (6 downTo 0).map { offset -> perDay[today.minusDays(offset.toLong())] ?: 0 }
+}
+
+/** Daily totals for the current week (Sunday..Saturday) for 7-ring goal displays. */
+fun currentWeekDayMinutes(
+    records: List<BreakRecord>,
+    zone: ZoneId = ZoneId.systemDefault(),
+    today: LocalDate = LocalDate.now(zone),
+): List<Pair<LocalDate, Int>> {
+    val perDay = records.groupBy { Instant.ofEpochMilli(it.endedAtMillis).atZone(zone).toLocalDate() }
+        .mapValues { (_, day) -> day.sumOf { it.minutes } }
+    // Sunday-first 7-day strip (Sunday = dayOfWeek value 7 -> 0 offset)
+    val offsetFromSunday = today.dayOfWeek.value % 7
+    val sunday = today.minusDays(offsetFromSunday.toLong())
+    return (0..6).map { i ->
+        val d = sunday.plusDays(i.toLong())
+        d to (perDay[d] ?: 0)
+    }
 }
 
 fun todayMinutes(records: List<BreakRecord>, zone: ZoneId = ZoneId.systemDefault()): Int {
@@ -24,6 +51,9 @@ fun todayMinutes(records: List<BreakRecord>, zone: ZoneId = ZoneId.systemDefault
 fun totalFocusMinutes(records: List<BreakRecord>): Int = records.sumOf { it.minutes }
 
 fun completedSessionsCount(records: List<BreakRecord>): Int = records.count { it.completed }
+
+fun averageSessionMinutes(records: List<BreakRecord>): Int =
+    if (records.isEmpty()) 0 else (records.sumOf { it.minutes } / records.size)
 
 /**
  * Consecutive calendar days with at least one completed session, ending today (or yesterday if
@@ -75,9 +105,48 @@ fun bestStreakDays(records: List<BreakRecord>, zone: ZoneId = ZoneId.systemDefau
     return best
 }
 
-/** Countdown text: "29:59", or "1:05:00" for breaks longer than an hour. */
+fun summarizeMonth(
+    records: List<BreakRecord>,
+    month: YearMonth,
+    zone: ZoneId = ZoneId.systemDefault(),
+): MonthlySummary {
+    val inMonth = records.filter {
+        val date = Instant.ofEpochMilli(it.endedAtMillis).atZone(zone).toLocalDate()
+        YearMonth.from(date) == month
+    }
+    val stamped = inMonth
+        .filter { it.completed }
+        .map { Instant.ofEpochMilli(it.endedAtMillis).atZone(zone).toLocalDate().dayOfMonth }
+        .toSet()
+    val allActiveDays = inMonth
+        .map { Instant.ofEpochMilli(it.endedAtMillis).atZone(zone).toLocalDate().dayOfMonth }
+        .toSet()
+    val total = inMonth.sumOf { it.minutes }
+    return MonthlySummary(
+        sessionCount = inMonth.size,
+        totalMinutes = total,
+        activeDays = allActiveDays.size,
+        completedSessions = inMonth.count { it.completed },
+        averageMinutes = if (inMonth.isEmpty()) 0 else total / inMonth.size,
+        stampedDaysOfMonth = stamped,
+    )
+}
+
+/** Countdown or stopwatch text: "29:59", or "1:05:00" for durations >= 1 hour. */
 fun formatCountdown(millis: Long): String {
     val totalSeconds = (millis + 999) / 1000
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
+    }
+}
+
+fun formatElapsed(millis: Long): String {
+    val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
     val hours = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60

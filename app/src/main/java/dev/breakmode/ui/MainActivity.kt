@@ -53,6 +53,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.breakmode.session.BreakNotifier
 import dev.breakmode.session.Interruptions
 import dev.breakmode.ui.theme.BreakModeTheme
+import java.text.DateFormat
+import java.util.Date
 
 private const val PRIVACY_POLICY_URL = "https://sites.google.com/view/focusbro-privacy-policy"
 
@@ -88,6 +90,8 @@ fun BreakModeApp(viewModel: BreakViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val active by viewModel.active.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val ambientTrack by viewModel.ambientTrack.collectAsStateWithLifecycle()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val appsLoaded by viewModel.appsLoaded.collectAsStateWithLifecycle()
     val picking by viewModel.picking.collectAsStateWithLifecycle()
@@ -101,7 +105,6 @@ fun BreakModeApp(viewModel: BreakViewModel) {
 
     var showEmergencyExitConfirm by rememberSaveable { mutableStateOf(false) }
     var showEmergencyExitExhaustedNotice by rememberSaveable { mutableStateOf(false) }
-    var pendingForceEnd by rememberSaveable { mutableStateOf(false) }
     var showEssentialsOnboarding by rememberSaveable { mutableStateOf(false) }
     var showDndExplain by rememberSaveable { mutableStateOf(false) }
     var pendingStartAfterDnd by rememberSaveable { mutableStateOf(false) }
@@ -179,43 +182,32 @@ fun BreakModeApp(viewModel: BreakViewModel) {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            if (pendingForceEnd) {
-                pendingForceEnd = false
-                viewModel.forceEndEarly()
-            } else {
-                viewModel.useEmergencyExit()
-            }
-        } else {
-            pendingForceEnd = false
+            viewModel.useEmergencyExit()
         }
     }
 
     val requestEmergencyExit: () -> Unit = {
         val current = active
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
-        val isForceEnd = !emergencyExitAvailable
-        @Suppress("DEPRECATION")
-        val intent = if (current != null && current.requireUnlockToEnd && keyguard != null) {
-            runCatching {
-                keyguard.createConfirmDeviceCredentialIntent(
-                    if (isForceEnd) "End Session Early?" else "Use Emergency Exit?",
-                    if (isForceEnd) {
-                        "Unlock your phone to end this focus session early."
-                    } else {
-                        "Unlock your phone to use today's 1 emergency exit."
-                    },
-                )
-            }.getOrNull()
-        } else {
-            null
-        }
-        if (intent != null) {
-            pendingForceEnd = isForceEnd
-            credentialLauncher.launch(intent)
-        } else if (isForceEnd) {
+        if (current != null && !emergencyExitAvailable && !current.isBreakPhase && !current.isStopwatch) {
             showEmergencyExitExhaustedNotice = true
         } else {
-            showEmergencyExitConfirm = true
+            val keyguard = context.getSystemService(KeyguardManager::class.java)
+            @Suppress("DEPRECATION")
+            val intent = if (current != null && current.requireUnlockToEnd && keyguard != null) {
+                runCatching {
+                    keyguard.createConfirmDeviceCredentialIntent(
+                        "Use Emergency Exit?",
+                        "Unlock your phone to use today's 1 emergency exit.",
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
+            if (intent != null) {
+                credentialLauncher.launch(intent)
+            } else {
+                showEmergencyExitConfirm = true
+            }
         }
     }
 
@@ -224,7 +216,6 @@ fun BreakModeApp(viewModel: BreakViewModel) {
         current != null -> {
             BackHandler {
                 // Back button does nothing during focus mode.
-                // Emergency exit is only accessible via the dedicated "Life" button on screen.
             }
             SessionScreen(
                 active = current,
@@ -234,6 +225,10 @@ fun BreakModeApp(viewModel: BreakViewModel) {
                 onRequestEmergencyExit = requestEmergencyExit,
                 emergencyExitAvailable = emergencyExitAvailable,
                 onExtend = viewModel::extendBreak,
+                ambientTrack = ambientTrack,
+                onSelectAmbientTrack = viewModel::setAmbientTrack,
+                onFinishStopwatch = viewModel::finishStopwatch,
+                onSkipBreakPhase = viewModel::skipRestBreak,
             )
         }
 
@@ -268,6 +263,7 @@ fun BreakModeApp(viewModel: BreakViewModel) {
         else -> SetupScreen(
             settings = settings,
             history = history,
+            tasks = tasks,
             apps = apps,
             dndAccess = dndAccess,
             accessibilityAccess = accessibilityAccess,
@@ -282,6 +278,16 @@ fun BreakModeApp(viewModel: BreakViewModel) {
                 }
             },
             onMinutes = viewModel::setMinutes,
+            onFocusMode = viewModel::setFocusMode,
+            onApplyPomodoroPreset = viewModel::applyPomodoroPreset,
+            onPomodoroConfig = viewModel::setPomodoroConfig,
+            onPomodoroAutoBreaks = viewModel::setPomodoroAutoStartBreaks,
+            onSetDailyGoal = viewModel::setDailyGoalMinutes,
+            onSelectTask = viewModel::selectTask,
+            onAddTask = viewModel::addTask,
+            onUpdateTask = viewModel::updateTask,
+            onDeleteTask = viewModel::deleteTask,
+            onToggleTaskCompleted = viewModel::toggleTaskCompleted,
             onOpenBucketPicker = { bucketId ->
                 viewModel.dismissFinished()
                 viewModel.openBucketPicker(bucketId)
@@ -561,25 +567,23 @@ fun BreakModeApp(viewModel: BreakViewModel) {
     }
 
     if (showEmergencyExitExhaustedNotice) {
+        val endsLabel = current?.let {
+            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.endsAtMillis))
+        }
         AlertDialog(
             onDismissRequest = { showEmergencyExitExhaustedNotice = false },
             title = { Text("Daily Life Already Used") },
             text = {
                 Text(
-                    "You have already used today's free emergency exit. Ending this session early will reset your focus streak.\n\n" +
-                        "Do you still want to end early?",
+                    buildString {
+                        append("You already used today's 1 free emergency exit. FocusBro keeps this session locked until ")
+                        append(endsLabel ?: "it completes")
+                        append(".\n\nPhone calls, Messages, and UPI apps remain reachable, and your Life resets at midnight.")
+                    },
                 )
             },
             confirmButton = {
-                Button(onClick = { showEmergencyExitExhaustedNotice = false }) { Text("Stay focused") }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        showEmergencyExitExhaustedNotice = false
-                        viewModel.forceEndEarly()
-                    },
-                ) { Text("End anyway") }
+                Button(onClick = { showEmergencyExitExhaustedNotice = false }) { Text("Keep focusing") }
             },
         )
     }

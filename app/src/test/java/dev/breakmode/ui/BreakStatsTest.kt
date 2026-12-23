@@ -4,6 +4,7 @@ import dev.breakmode.session.BreakRecord
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 
 class BreakStatsTest {
@@ -63,5 +64,36 @@ class BreakStatsTest {
         // If today has no completed session yet, yesterday's streak still counts
         val withoutToday = records.drop(1)
         assertEquals(1, currentStreakDays(withoutToday, zone, today))
+    }
+
+    @Test
+    fun weeklyRingsMonthlySummaryAndElapsedFormatWork() {
+        val zone = ZoneId.of("UTC")
+        // 2026-12-23 is a Wednesday; week Sunday is 2026-12-20
+        val wed = LocalDate.of(2026, 12, 23)
+        fun epoch(date: LocalDate) = date.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val records = listOf(
+            BreakRecord(epoch(LocalDate.of(2026, 12, 20)), 30, completed = true),
+            BreakRecord(epoch(wed), 45, completed = true),
+            BreakRecord(epoch(wed), 15, completed = false),
+            BreakRecord(epoch(LocalDate.of(2026, 12, 5)), 60, completed = true),
+        )
+
+        val week = currentWeekDayMinutes(records, zone, today = wed)
+        assertEquals(7, week.size)
+        assertEquals(LocalDate.of(2026, 12, 20) to 30, week[0])
+        assertEquals(wed to 60, week[3])
+        assertEquals(37, averageSessionMinutes(records))
+
+        val dec = summarizeMonth(records, YearMonth.of(2026, 12), zone)
+        assertEquals(4, dec.sessionCount)
+        assertEquals(150, dec.totalMinutes)
+        assertEquals(3, dec.activeDays)
+        assertEquals(3, dec.completedSessions)
+        assertEquals(setOf(5, 20, 23), dec.stampedDaysOfMonth)
+
+        assertEquals("00:59", formatElapsed(59_900L))
+        assertEquals("1:05:02", formatElapsed((65 * 60 + 2) * 1000L))
     }
 }
