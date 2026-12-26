@@ -20,9 +20,9 @@
 
 ![FocusBro home screen](release/screenshots/Home.jpg)
 
-| Home | Essential Apps | Schedule | Active Focus | Settings |
-| :---: | :---: | :---: | :---: | :---: |
-| ![Home](release/screenshots/Home.jpg) | ![Apps](release/screenshots/Apps.jpg) | ![Schedule](release/screenshots/Schedule.jpg) | ![Focus](release/screenshots/Focus.jpg) | ![Settings](release/screenshots/Settings.jpg) |
+| Home | Tasks | Essential Apps | Schedule | Stats | Settings |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| ![Home](release/screenshots/Home.jpg) | ![Tasks](release/screenshots/Tasks.jpg) | ![Apps](release/screenshots/Apps.jpg) | ![Schedule](release/screenshots/Schedule.jpg) | ![Stats](release/screenshots/Stats.jpg) | ![Settings](release/screenshots/Settings.jpg) |
 
 ## Key Capabilities
 - **3 Focus Modes (`Home`):** **Timer** (15m–16h countdown), **Pomodoro** (`Classic 25/5×4`, `Deep 50/10×3`, `Quick 15/3×4`, or custom rounds + auto-start breaks), and open-ended **Stopwatch** with offline synthesized **Ambient Sound** (`Warm Drift` / `Soft Rain`).
